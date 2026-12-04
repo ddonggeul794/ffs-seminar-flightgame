@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>진영님! 10분 남았어요!</title>
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+
+<div id="hud"></div>
+<div id="message"></div>
+<div id="toast"></div>
+<div id="helpHint"><kbd>Esc</kbd> 플레이 방법</div>
+<!-- 폰 연결이 끊겼을 때 화면 구석에 뜨는 재접속 QR -->
+<div id="phoneBox"><img alt=""><div>폰으로 찍어서 다시 접속</div><div class="code"></div></div>
+
+<!-- 플레이 방법 선택 (명세 4장: 이걸 마쳐야 다음으로 넘어감) -->
+<div id="setup">
+  <div class="panel">
+    <h1>✈ 진영님! 10분 남았어요!</h1>
+    <div class="dim">플레이 방법을 고르세요. 연결을 마쳐야 비행을 시작할 수 있어요.</div>
+
+    <div class="tabs">
+      <button data-mode="phone" class="active">📱 폰 연결</button>
+      <button data-mode="keyboard">⌨ 키보드로 플레이</button>
+    </div>
+
+    <div id="phonePane">
+      <div class="connect">
+        <img id="qrImg" alt="QR코드">
+        <div>
+          <div>폰 카메라로 QR을 찍으세요. 또는 폰에서 아래 주소를 열고 코드 입력:</div>
+          <div class="code" id="roomCode">-----</div>
+          <div class="url" id="phoneUrl"></div>
+          <div id="phoneStatus" class="status">연결 준비 중...</div>
+        </div>
+      </div>
+      <table>
+        <tr><td>폰 좌우로 기울이기</td><td>롤 → 기울인 쪽으로 선회</td></tr>
+        <tr><td>화면 윗부분 당기기 / 밀기</td><td>상승 / 하강</td></tr>
+        <tr><td>왼쪽 세로 슬라이더</td><td>스로틀(엔진 출력). 올리면 출발</td></tr>
+        <tr><td>영점 맞추기</td><td>지금 쥔 자세를 수평 기준으로</td></tr>
+        <tr><td>다시 시작</td><td>활주로 처음 위치로</td></tr>
+      </table>
+      <div class="note">
+        폰과 PC가 같은 와이파이일 필요는 없어요. 연결이 안 되면 PC를 폰 핫스팟에 연결해 보세요.<br>
+        0.5초 이상 폰 신호가 없으면 조종이 중립(수평)으로 돌아가고 "연결 끊김"이 표시됩니다. 다시 붙으면 자동 복구돼요.
+      </div>
+    </div>
+
+    <div id="keyboardPane" style="display:none">
+      <table id="keyTable"></table>
+    </div>
+
+    <button id="startBtn" class="btn">비행 시작</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

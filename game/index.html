@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>자이로 비행기</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #87b5e0; font-family: "Malgun Gothic", system-ui, sans-serif; }
+  canvas { display: block; }
+
+  /* ---- HUD ---- */
+  #hud { position: fixed; top: 12px; left: 12px; color: #fff; background: rgba(0,0,0,.45);
+         padding: 10px 14px; border-radius: 8px; font-size: 14px; line-height: 1.6; min-width: 220px; }
+  #hud .bar { height: 8px; background: rgba(255,255,255,.25); border-radius: 4px; overflow: hidden; }
+  #hud .bar > div { height: 100%; background: #ffd23f; width: 0; }
+  #hud .dim { opacity: .7; font-size: 12px; }
+  #message { position: fixed; top: 22%; width: 100%; text-align: center; color: #fff; font-size: 26px;
+             font-weight: bold; text-shadow: 0 2px 6px rgba(0,0,0,.6); pointer-events: none; }
+  #toast { position: fixed; bottom: 20px; width: 100%; text-align: center; color: #fff; font-size: 16px;
+           pointer-events: none; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+  #helpHint { position: fixed; top: 12px; right: 12px; color: #fff; background: rgba(0,0,0,.45);
+              padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+
+  /* 폰 모드에서 연결이 끊겼을 때 화면 구석에 뜨는 접속 QR */
+  #phoneBox { position: fixed; right: 12px; bottom: 12px; background: rgba(255,255,255,.95); color: #222;
+              padding: 10px; border-radius: 10px; text-align: center; font-size: 13px; display: none; }
+  #phoneBox img { width: 150px; height: 150px; image-rendering: pixelated; display: block; margin: 0 auto 4px; }
+
+  /* ---- 조작법 / 모드 선택 창 ---- */
+  #help { position: fixed; inset: 0; background: rgba(10,20,40,.75); display: flex;
+          align-items: center; justify-content: center; padding: 16px; }
+  #help.hidden { display: none; }
+  .panel { background: #fff; color: #222; border-radius: 12px; padding: 24px 28px; max-width: 660px; width: 100%;
+           max-height: 100%; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+  .panel h1 { margin: 0 0 4px; font-size: 24px; }
+  .panel h2 { font-size: 16px; margin: 18px 0 8px; }
+  .tabs { display: flex; gap: 8px; }
+  .tabs button { flex: 1; padding: 10px 6px; font-size: 15px; border: 2px solid #3a6fd8; background: #fff;
+                 color: #3a6fd8; border-radius: 8px; cursor: pointer; }
+  .tabs button.active { background: #3a6fd8; color: #fff; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td { padding: 6px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+  td:first-child { white-space: nowrap; font-weight: bold; width: 40%; }
+  kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 13px; }
+  .note { font-size: 13px; color: #555; background: #f4f6fa; padding: 8px 10px; border-radius: 6px; margin-top: 10px; line-height: 1.6; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .btn { padding: 10px 16px; font-size: 15px; border: none; border-radius: 8px; cursor: pointer; background: #3a6fd8; color: #fff; }
+  .btn.secondary { background: #888; }
+  .btn.small { padding: 4px 10px; font-size: 13px; }
+  .btn:disabled { background: #bbb; cursor: not-allowed; }
+  #startBtn { width: 100%; margin-top: 18px; padding: 14px; font-size: 17px; background: #1f9d55; }
+  #startBtn:disabled { background: #bbb; }
+  #serialLive, #phoneLive { font-family: Consolas, monospace; font-size: 13px; }
+  .connect { display: flex; gap: 16px; align-items: center; }
+  .connect img { width: 170px; height: 170px; image-rendering: pixelated; flex: none; border: 1px solid #eee; }
+  .connect .url { font-family: Consolas, monospace; font-size: 15px; font-weight: bold; word-break: break-all; }
+  @media (max-width: 560px) { .connect { flex-direction: column; align-items: flex-start; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<!-- QR코드 생성 라이브러리 (전역 qrcode 함수) -->
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+</head>
+<body>
+
+<div id="hud"></div>
+<div id="message"></div>
+<div id="toast"></div>
+<div id="helpHint"><kbd>H</kbd> 조작법 / 모드</div>
+<div id="phoneBox"><img alt=""><div>폰으로 찍어서 접속</div><div class="phoneUrl" style="font-family:Consolas,monospace"></div></div>
+
+<!-- 게임 시작 전 반드시 보이는 조작법 + 모드 선택 창 -->
+<div id="help">
+  <div class="panel">
+    <h1>✈ 자이로 비행기</h1>
+    <div class="dim">조작 모드를 고르고 조작법을 확인한 뒤 시작하세요.</div>
+
+    <h2>1. 조작 모드</h2>
+    <div class="tabs">
+      <button data-mode="keyboard" class="active">⌨ 키보드</button>
+      <button data-mode="sensor">🎮 아두이노</button>
+      <button data-mode="phone">📱 핸드폰</button>
+    </div>
+
+    <!-- 키보드 -->
+    <div id="keyboardHelp">
+      <h2>2. 조작법 — 키보드</h2>
+      <table>
+        <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>좌우로 기울이기(롤) → 기울인 쪽으로 자연스럽게 선회</td></tr>
+        <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>기수 올리기(상승) / 내리기(하강)</td></tr>
+        <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>스로틀(엔진 출력) 올리기 / 내리기</td></tr>
+        <tr><td><kbd>Space</kbd></td><td>대기 중: <b>출발</b> · 비행 중: 누르고 있으면 <b>부스트</b></td></tr>
+        <tr><td><kbd>R</kbd></td><td><b>처음 위치로 복귀</b> (멈춘 채 대기)</td></tr>
+        <tr><td><kbd>H</kbd></td><td>이 창 다시 열기 (일시정지)</td></tr>
+      </table>
+    </div>
+
+    <!-- 아두이노 -->
+    <div id="sensorHelp" style="display:none">
+      <h2>2. 컨트롤러 연결</h2>
+      <div class="row">
+        <button id="connectBtn" class="btn">컨트롤러 연결</button>
+        <button id="disconnectBtn" class="btn secondary" disabled>연결 해제</button>
+        <span id="serialStatus">연결 안 됨</span>
+      </div>
+      <div class="row"><span id="serialLive"></span></div>
+      <div class="note">
+        연결하면 아두이노가 리셋되며 약 1초간 자이로를 보정합니다. <b>그동안 컨트롤러를 가만히 두세요.</b><br>
+        게임이 포트를 쓰는 동안에는 <code>arduino-cli upload</code>와 시리얼 모니터를 쓸 수 없습니다. 업로드 전에는 "연결 해제"를 누르세요.
+      </div>
+
+      <h2>3. 조작법 — 아두이노</h2>
+      <table>
+        <tr><td>컨트롤러 좌우 기울이기</td><td>롤 → 기울인 쪽으로 선회</td></tr>
+        <tr><td>컨트롤러 앞뒤 기울이기</td><td>기수 내리기(하강) / 올리기(상승)</td></tr>
+        <tr><td>가변저항</td><td>스로틀(엔진 출력)</td></tr>
+        <tr><td><span style="color:#d62828">●</span> 빨간 버튼 (D3)</td><td>대기 중: <b>출발</b> · 비행 중: 누르고 있으면 <b>부스트</b></td></tr>
+        <tr><td><span style="color:#1d4ed8">●</span> 파란 버튼 (D2)</td><td>지금 자세를 영점으로 + <b>처음 위치로 복귀</b> (멈춘 채 대기)</td></tr>
+        <tr><td><kbd>H</kbd></td><td>이 창 다시 열기 (일시정지)</td></tr>
+      </table>
+      <div class="note">
+        시작 전, 컨트롤러를 편하게 쥔 자세에서 <b>파란 버튼</b>을 눌러 영점을 잡으세요. 위 실시간 값이 0 근처가 되면 정상입니다.<br>
+        좌우·상하 방향이 반대로 느껴지면 파일 맨 위의 <code>SENSOR_ROLL_SIGN</code> / <code>SENSOR_PITCH_SIGN</code>을 바꾸세요.<br>
+        연결이 끊기면 자동으로 키보드 모드로 돌아갑니다.
+      </div>
+    </div>
+
+    <!-- 핸드폰 -->
+    <div id="phoneHelp" style="display:none">
+      <h2>2. 폰 접속</h2>
+      <div id="phoneServerError" class="note" style="display:none; color:#b00">
+        폰 모드는 <code>server.py</code>로 실행해야 쓸 수 있습니다. <code>start-game.bat</code>으로 다시 실행하세요.
+      </div>
+      <div id="phoneConnect" class="connect">
+        <img id="qrImg" alt="QR코드">
+        <div>
+          <div>폰 카메라로 QR을 찍거나 크롬에 입력:</div>
+          <div class="url" id="phoneUrl">주소 찾는 중...</div>
+          <div class="row" id="ipChoices"></div>
+          <div class="row"><span id="phoneLive">폰 연결 대기 중...</span></div>
+        </div>
+      </div>
+      <div class="note">
+        ⓪ <b>처음 한 번만:</b> 폰 크롬에서 <code id="caUrl">http://(PC 주소):8000/ca.crt</code> 를 열어 인증서를 받고,
+           설정 → 보안 및 개인정보 보호 → 기타 보안 설정 → 기기에 저장된 인증서 설치 → <b>CA 인증서</b> 로 설치<br>
+        ① 폰을 PC와 같은 핫스팟에 둔 상태에서 위 주소(QR)로 접속 — 경고 없이 열리면 정상<br>
+        ② 폰에서 <b>시작</b> → 가로로 쥐고 <b>영점 맞추기</b><br>
+        접속이 안 되면 Windows 방화벽(공용 네트워크)을 확인하세요. 주소가 여러 개면 다른 주소를 눌러 QR을 바꿔 보세요.
+      </div>
+
+      <h2>3. 조작법 — 핸드폰 (가로로 양손에 쥐기)</h2>
+      <table>
+        <tr><td>폰 좌우로 기울이기</td><td>롤 → 기울인 쪽으로 선회</td></tr>
+        <tr><td>화면 윗부분 당기기 / 밀기</td><td>상승 / 하강</td></tr>
+        <tr><td>왼쪽 세로 슬라이더</td><td>스로틀(엔진 출력)</td></tr>
+        <tr><td>🔴 오른쪽 둥근 버튼</td><td>대기 중: <b>출발</b> · 비행 중: 누르고 있으면 <b>부스트</b></td></tr>
+        <tr><td>영점 맞추기</td><td>지금 쥔 자세를 수평 기준으로</td></tr>
+        <tr><td>🔵 처음 위치</td><td>영점 + <b>처음 위치로 복귀</b> (멈춘 채 대기)</td></tr>
+      </table>
+      <div class="note">
+        0.5초 이상 폰 데이터가 안 오면 조종이 중립(수평 비행)으로 돌아가고 "연결 끊김"이 표시됩니다. 폰이 다시 접속하면 자동 복구됩니다.<br>
+        방향이 반대로 느껴지면 파일 맨 위의 <code>PHONE_ROLL_SIGN</code> / <code>PHONE_PITCH_SIGN</code>을 -1로 바꾸세요.
+      </div>
+    </div>
+
+    <button id="startBtn" class="btn">비행 시작하기</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+// =====================================================================
+// 조정 가능한 수치 (여기만 바꿔서 손맛을 조절하세요)
+// =====================================================================
+// ---- 비행 ----
+const MAX_BANK_DEG      = 60;    // 최대 기울기(롤) [°]
+const MAX_PITCH_DEG     = 30;    // 최대 기수 각도 [°]
+const BANK_RESPONSE     = 4.0;   // 입력을 따라 기울어지는 빠르기 [1/s] (클수록 민첩)
+const PITCH_RESPONSE    = 3.0;   // 입력을 따라 기수가 움직이는 빠르기 [1/s]
+const TURN_RATE_DEG     = 55;    // 최대 기울기일 때 선회 속도 [°/s]
+const MAX_SPEED         = 60;    // 스로틀 100%일 때 속도 [m/s]
+const BOOST_MULTIPLIER  = 1.7;   // 부스트 시 속도 배율
+const ACCELERATION      = 0.8;   // 목표 속도를 따라가는 빠르기 [1/s]
+const TAKEOFF_SPEED     = 22;    // 이 속도 이상이어야 이륙 가능 [m/s]
+const SINK_PER_SPEED    = 0.6;   // 이륙 속도보다 느릴 때 1 m/s 부족할 때마다 떨어지는 속도 [m/s]
+const GROUND_STEER_DEG  = 25;    // 활주로에서 좌우 조향 속도 [°/s]
+const CRASH_PITCH_DEG   = 12;    // 이 각도보다 가파르게 땅에 닿으면 추락 [°]
+const CRASH_BANK_DEG    = 35;    // 이 기울기 이상으로 땅에 닿으면 추락 [°]
+
+// ---- 키보드 ----
+const KEY_THROTTLE_RATE = 0.5;   // W/S를 누르고 있을 때 스로틀 변화 [초당 비율]
+const KEY_START_THROTTLE= 0.6;   // 키보드 모드 시작 스로틀 (0~1)
+
+// ---- 아두이노 센서 ----
+const SENSOR_MAX_ROLL_DEG  = 40; // 컨트롤러를 이만큼 기울이면 입력 최대(1.0) [°]  ← 감도
+const SENSOR_MAX_PITCH_DEG = 30; // [°]
+const SENSOR_DEADZONE_DEG  = 4;  // 이보다 작은 기울기는 무시 [°]  ← 데드존
+const SENSOR_ROLL_SIGN     = -1; // 방향이 반대면 부호를 바꿈 (이 컨트롤러는 센서가 반대로 장착되어 -1)
+const SENSOR_PITCH_SIGN    = 1;  // 방향이 반대면 -1
+const SERIAL_BAUD          = 115200;
+const SERIAL_TIMEOUT_MS    = 500; // 이 시간 동안 데이터가 없으면 경고
+
+// ---- 핸드폰 ----
+const PHONE_MAX_ROLL_DEG   = 35;   // 폰을 이만큼 기울이면 입력 최대(1.0) [°]  ← 감도 (작을수록 민감)
+const PHONE_MAX_PITCH_DEG  = 25;   // [°]
+const PHONE_DEADZONE_DEG   = 3;    // 이보다 작은 기울기는 무시 [°]  ← 데드존
+const PHONE_SMOOTHING_S    = 0.08; // 저역통과 필터 시정수 [s]. 클수록 손떨림이 줄지만 반응이 느려짐
+const PHONE_TIMEOUT_MS     = 500;  // 이 시간 동안 데이터가 없으면 조종 중립 + "연결 끊김" [ms]
+const PHONE_ROLL_SIGN      = 1;    // 방향이 반대면 -1
+const PHONE_PITCH_SIGN     = 1;    // 방향이 반대면 -1
+
+// ---- 카메라 ----
+const CAM_DISTANCE      = 18;    // 비행기 뒤쪽 거리 [m]
+const CAM_HEIGHT        = 6;     // 비행기 위쪽 높이 [m]
+const CAM_FOLLOW        = 4.0;   // 카메라가 따라붙는 빠르기 [1/s]
+
+// ---- 월드 ----
+const START_POS         = new THREE.Vector3(0, 0, 0); // 활주로 시작점
+const PLANE_GROUND_Y    = 1.0;   // 땅에 있을 때 비행기 중심 높이 (바퀴 높이) [m]
+
+const DEG = Math.PI / 180;
+
+// =====================================================================
+// 입력 객체: 게임은 이 객체만 본다. 어떤 입력 소스든 이걸 채우기만 하면 됨
+// =====================================================================
+const input = {
+  roll: 0,        // -1(왼쪽) ~ +1(오른쪽)
+  pitch: 0,       // -1(기수 내림) ~ +1(기수 올림)
+  throttle: KEY_START_THROTTLE, // 0 ~ 1
+  boost: false,   // 출발/부스트 버튼 누르고 있음
+  reset: false,   // 처음 위치 버튼 누르고 있음
+};
+
+// 데드존: 작은 기울기는 0으로, 그 밖은 0부터 다시 시작하도록 이어 붙임 (경계에서 값이 튀지 않게)
+function applyDeadzone(deg, deadzone, maxDeg) {
+  const a = Math.abs(deg);
+  if (a < deadzone) return 0;
+  const v = (a - deadzone) / (maxDeg - deadzone);
+  return Math.sign(deg) * Math.min(v, 1);
+}
+
+// ---------------------------------------------------------------------
+// 입력 소스 1: 키보드
+// ---------------------------------------------------------------------
+const keys = new Set();
+addEventListener('keydown', e => {
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+  if (e.code === 'KeyH' || e.code === 'Escape') { toggleHelp(); return; }
+  keys.add(e.code);
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+function readKeyboard(dt) {
+  input.roll  = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
+  input.pitch = (keys.has('ArrowUp') ? 1 : 0)    - (keys.has('ArrowDown') ? 1 : 0);
+  if (keys.has('KeyW')) input.throttle += KEY_THROTTLE_RATE * dt;
+  if (keys.has('KeyS')) input.throttle -= KEY_THROTTLE_RATE * dt;
+  input.throttle = THREE.MathUtils.clamp(input.throttle, 0, 1);
+  input.boost = keys.has('Space');
+  input.reset = keys.has('KeyR');
+}
+
+// ---------------------------------------------------------------------
+// 입력 소스 2: 아두이노 (Web Serial)  — 형식: roll,pitch,throttle,cal,boost
+// ---------------------------------------------------------------------
+const serial = {
+  port: null, reader: null, writer: null,
+  latest: null,       // 마지막으로 받은 값 {roll, pitch, throttle, cal, boost}
+  lastTime: 0,        // 마지막 수신 시각 [ms]
+};
+
+function readSensor() {
+  const d = serial.latest;
+  if (!d) return;
+  input.roll     = SENSOR_ROLL_SIGN  * applyDeadzone(d.roll,  SENSOR_DEADZONE_DEG, SENSOR_MAX_ROLL_DEG);
+  input.pitch    = SENSOR_PITCH_SIGN * applyDeadzone(d.pitch, SENSOR_DEADZONE_DEG, SENSOR_MAX_PITCH_DEG);
+  input.throttle = d.throttle / 100;
+  input.boost    = d.boost === 1;
+  input.reset    = d.cal === 1;
+}
+
+function parseLine(line) {
+  line = line.trim();                       // 아두이노 println의 "\r" 제거
+  if (!line || line.startsWith('#')) return; // 안내 메시지 무시
+  const parts = line.split(',').map(Number);
+  if (parts.length !== 5 || parts.some(Number.isNaN)) return; // 깨진 줄 무시 (연결 직후 흔함)
+  const [roll, pitch, throttle, cal, boost] = parts;
+  serial.latest = { roll, pitch, throttle, cal, boost };
+  serial.lastTime = performance.now();
+}
+
+async function connectSerial() {
+  if (!('serial' in navigator)) {
+    alert('이 브라우저는 Web Serial을 지원하지 않습니다. Chrome 또는 Edge를 사용하세요.');
+    return;
+  }
+  try {
+    serial.port = await navigator.serial.requestPort();  // 사용자가 포트 선택
+    await serial.port.open({ baudRate: SERIAL_BAUD });
+  } catch (err) {
+    serial.port = null;
+    setSerialStatus('연결 실패: ' + err.message + ' (다른 프로그램이 포트를 쓰고 있지 않은지 확인)');
+    return;
+  }
+  serial.writer = serial.port.writable.getWriter();
+  serial.latest = null;
+  setSerialStatus('연결됨 — 보정 중, 가만히 두세요...');
+  updateHelpUI();
+  readLoop();
+}
+
+async function readLoop() {
+  const decoder = new TextDecoder();
+  let buffer = '';
+  serial.reader = serial.port.readable.getReader();
+  try {
+    while (true) {
+      const { value, done } = await serial.reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      // 바이트는 줄 중간에서 끊겨 도착할 수 있음 → '\n'이 올 때까지 모았다가 한 줄씩 처리
+      let i;
+      while ((i = buffer.indexOf('\n')) >= 0) {
+        parseLine(buffer.slice(0, i));
+        buffer = buffer.slice(i + 1);
+      }
+    }
+  } catch (err) {
+    // USB를 뽑는 등 연결이 끊김
+  }
+  await closeSerial();
+  onSerialLost();
+}
+
+async function closeSerial() {
+  const p = serial.port;
+  if (!p) return;
+  serial.port = null;
+  try { await serial.reader?.cancel(); } catch {}
+  try { serial.reader?.releaseLock(); } catch {}
+  try { serial.writer?.releaseLock(); } catch {}
+  try { await p.close(); } catch {}
+  serial.reader = serial.writer = null;
+  serial.latest = null;
+}
+
+function onSerialLost() {
+  setSerialStatus('연결 안 됨');
+  if (mode === 'sensor') {
+    setMode('keyboard');
+    input.throttle = KEY_START_THROTTLE;
+    showToast('컨트롤러 연결이 끊겨 키보드 모드로 전환했습니다');
+  }
+  updateHelpUI();
+}
+
+// 아두이노에 효과음 요청 ("B\n")
+function sendBeep() {
+  if (!serial.writer) return;
+  serial.writer.write(new TextEncoder().encode('B\n')).catch(() => {});
+}
+
+// ---------------------------------------------------------------------
+// 입력 소스 3: 핸드폰 (server.py가 중계하는 WebSocket)
+//   폰 → 서버 → 이 화면.  메시지: {type:'ctrl', roll, pitch, throttle, boost, reset, sensor, rtt}
+// ---------------------------------------------------------------------
+const phone = {
+  ws: null,
+  serverOk: false,    // server.py에 연결됐나 (python -m http.server로 띄우면 false)
+  phones: 0,          // 서버에 붙어 있는 폰 수
+  latest: null,       // 마지막으로 받은 조종값
+  lastTime: 0,        // 마지막 수신 시각 [ms]
+  roll: 0, pitch: 0,  // 저역통과 필터를 거친 각도 [°]
+  info: null,         // /api/info 결과 (IP 목록, 포트)
+  selectedIp: null,   // QR에 쓸 IP
+};
+
+function phoneFresh() {
+  return !!phone.latest && performance.now() - phone.lastTime < PHONE_TIMEOUT_MS;
+}
+
+function readPhone(dt) {
+  if (!phoneFresh()) {
+    // 안전장치: 데이터가 끊기면 조종을 중립으로 (스로틀은 유지 — 0으로 떨어뜨리면 실속해서 추락하므로)
+    phone.roll = phone.pitch = 0;
+    input.roll = input.pitch = 0;
+    input.boost = input.reset = false;
+    return;
+  }
+  const d = phone.latest;
+  // 저역통과 필터(지수 평활): 매 프레임 목표값 쪽으로 일정 비율만 다가감 → 빠른 떨림은 깎이고 느린 움직임은 통과
+  // k = 1 - e^(-dt/τ) 를 쓰면 프레임레이트가 달라도 같은 시정수 τ로 동작
+  const k = 1 - Math.exp(-dt / PHONE_SMOOTHING_S);
+  phone.roll  += (d.roll  - phone.roll)  * k;
+  phone.pitch += (d.pitch - phone.pitch) * k;
+
+  input.roll     = PHONE_ROLL_SIGN  * applyDeadzone(phone.roll,  PHONE_DEADZONE_DEG, PHONE_MAX_ROLL_DEG);
+  input.pitch    = PHONE_PITCH_SIGN * applyDeadzone(phone.pitch, PHONE_DEADZONE_DEG, PHONE_MAX_PITCH_DEG);
+  input.throttle = THREE.MathUtils.clamp(d.throttle / 100, 0, 1);
+  input.boost    = d.boost === 1;
+  input.reset    = d.reset === 1;
+}
+
+function connectPhoneLink() {
+  if (location.protocol === 'file:') return;
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${proto}://${location.host}/ws?role=display`);
+  phone.ws = ws;
+  ws.onopen = () => { phone.serverOk = true; loadPhoneInfo(); };
+  ws.onmessage = e => {
+    let d; try { d = JSON.parse(e.data); } catch { return; }
+    if (d.type === 'ctrl') {
+      phone.latest = d;                      // 항상 최신 값으로 덮어씀
+      phone.lastTime = performance.now();
+    } else if (d.type === 'status') {
+      phone.phones = d.phones;
+    }
+  };
+  ws.onclose = () => {
+    phone.serverOk = false;
+    phone.phones = 0;
+    setTimeout(connectPhoneLink, 2000);      // 서버를 다시 켜면 자동 재연결
+  };
+}
+
+async function loadPhoneInfo() {
+  try {
+    const res = await fetch('/api/info');
+    phone.info = await res.json();
+  } catch { phone.info = null; }
+  if (phone.info && !phone.info.ips.includes(phone.selectedIp)) phone.selectedIp = phone.info.ips[0] ?? null;
+  renderPhoneConnect();
+}
+
+function phoneUrl(ip = phone.selectedIp) {
+  return phone.info && ip ? `https://${ip}:${phone.info.httpsPort}/phone` : '';
+}
+
+// QR코드를 이미지 주소(data URL)로 만듦
+function qrDataUrl(text) {
+  if (typeof qrcode !== 'function' || !text) return '';
+  const qr = qrcode(0, 'M');   // 0 = 크기 자동, M = 오류 정정 15%
+  qr.addData(text);
+  qr.make();
+  return qr.createDataURL(4, 2);
+}
+
+function renderPhoneConnect() {
+  const url = phoneUrl();
+  const img = url ? qrDataUrl(url) : '';
+  document.getElementById('phoneServerError').style.display = phone.serverOk ? 'none' : '';
+  document.getElementById('phoneConnect').style.display = phone.serverOk ? '' : 'none';
+  document.getElementById('phoneUrl').textContent = url || '네트워크 주소를 찾지 못했습니다 — 핫스팟 연결을 확인하세요';
+  document.getElementById('qrImg').src = img;
+  if (phone.info && phone.selectedIp)
+    document.getElementById('caUrl').textContent = `http://${phone.selectedIp}:${phone.info.httpPort}/ca.crt`;
+  document.querySelector('#phoneBox img').src = img;
+  document.querySelector('#phoneBox .phoneUrl').textContent = url;
+
+  // 주소가 여러 개면(가상 어댑터 등) 골라서 QR을 바꿀 수 있게
+  const box = document.getElementById('ipChoices');
+  box.innerHTML = '';
+  const ips = phone.info?.ips ?? [];
+  if (ips.length > 1) {
+    for (const ip of ips) {
+      const b = document.createElement('button');
+      b.className = 'btn small' + (ip === phone.selectedIp ? '' : ' secondary');
+      b.textContent = ip;
+      b.onclick = () => { phone.selectedIp = ip; renderPhoneConnect(); };
+      box.appendChild(b);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------
+// 입력 소스 목록: 모드를 바꾸면 어느 read 함수가 input을 채울지만 바뀜
+// ---------------------------------------------------------------------
+const inputSources = {
+  keyboard: { label: '⌨ 키보드',   read: readKeyboard, ready: () => true,          notReady: '' },
+  sensor:   { label: '🎮 아두이노', read: readSensor,   ready: () => !!serial.latest, notReady: '컨트롤러를 먼저 연결하세요' },
+  phone:    { label: '📱 핸드폰',   read: readPhone,    ready: phoneFresh,           notReady: '폰을 먼저 접속하고 시작을 누르세요' },
+};
+let mode = 'keyboard';
+
+// =====================================================================
+// 3D 장면
+// =====================================================================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87b5e0);
+scene.fog = new THREE.Fog(0x87b5e0, 300, 1800);
+
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.5, 3000);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x557744, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+sun.position.set(200, 400, 100);
+scene.add(sun);
+
+// 땅 + 격자 (속도감과 높이감을 주기 위해)
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(6000, 6000),
+  new THREE.MeshLambertMaterial({ color: 0x6aa84f })
+);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+const grid = new THREE.GridHelper(6000, 120, 0x4e8a3a, 0x4e8a3a);
+grid.position.y = 0.05;
+scene.add(grid);
+
+// 활주로: 시작점에서 -Z 방향(비행기 앞쪽)으로 뻗음
+const runway = new THREE.Mesh(
+  new THREE.PlaneGeometry(24, 500),
+  new THREE.MeshLambertMaterial({ color: 0x444444 })
+);
+runway.rotation.x = -Math.PI / 2;
+runway.position.set(START_POS.x, 0.1, START_POS.z - 230);
+scene.add(runway);
+for (let z = 0; z < 480; z += 30) {   // 중앙선
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(1, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  line.rotation.x = -Math.PI / 2;
+  line.position.set(START_POS.x, 0.15, START_POS.z - z);
+  scene.add(line);
+}
+
+// 주변 건물/나무 (위치 감각용). 매번 같은 배치가 되도록 고정 시드 난수
+let seed = 7;
+const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+for (let i = 0; i < 250; i++) {
+  const x = (rand() - 0.5) * 3000, z = (rand() - 0.5) * 3000;
+  if (Math.abs(x - START_POS.x) < 40 && z < 30 && z > -520) continue; // 활주로 위는 비움
+  const h = 10 + rand() * 50;
+  const b = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: new THREE.Color().setHSL(0.08 + rand() * 0.1, 0.3, 0.45 + rand() * 0.2) }));
+  b.scale.set(10 + rand() * 15, h, 10 + rand() * 15);
+  b.position.set(x, h / 2, z);
+  scene.add(b);
+}
+// 구름
+const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+for (let i = 0; i < 60; i++) {
+  const c = new THREE.Mesh(new THREE.SphereGeometry(15 + rand() * 25, 10, 8), cloudMat);
+  c.scale.y = 0.4;
+  c.position.set((rand() - 0.5) * 3000, 120 + rand() * 150, (rand() - 0.5) * 3000);
+  scene.add(c);
+}
+
+// 비행기: 단순 도형 조합. 앞쪽 = -Z, 위쪽 = +Y, 오른쪽 = +X
+const plane = new THREE.Group();
+{
+  const body = new THREE.MeshLambertMaterial({ color: 0xe63946 });
+  const wing = new THREE.MeshLambertMaterial({ color: 0xf1faee });
+  const fus = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.35, 7, 12), body);
+  fus.rotation.x = Math.PI / 2;
+  plane.add(fus);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.2, 12), body);
+  nose.rotation.x = -Math.PI / 2; nose.position.z = -4.1;
+  plane.add(nose);
+  const mainWing = new THREE.Mesh(new THREE.BoxGeometry(10, 0.15, 1.6), wing);
+  mainWing.position.set(0, 0, -0.5);
+  plane.add(mainWing);
+  const tailWing = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, 0.9), wing);
+  tailWing.position.set(0, 0.2, 3.1);
+  plane.add(tailWing);
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.5, 1.0), body);
+  fin.position.set(0, 0.9, 3.1);
+  plane.add(fin);
+  const prop = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.2, 0.08), new THREE.MeshLambertMaterial({ color: 0x333333 }));
+  prop.position.z = -4.75;
+  plane.add(prop);
+  plane.userData.prop = prop;
+}
+plane.rotation.order = 'YXZ';   // 요(방향) → 피치 → 롤 순서로 회전 적용 (비행기 자세 표현의 표준 순서)
+scene.add(plane);
+
+// 그림자 원 (고도 감각용)
+const shadow = new THREE.Mesh(new THREE.CircleGeometry(3, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 }));
+shadow.rotation.x = -Math.PI / 2;
+scene.add(shadow);
+
+// =====================================================================
+// 게임 상태
+// =====================================================================
+const state = {
+  phase: 'ready',     // 'ready'(처음 위치에서 대기) | 'flying' | 'crashed'
+  paused: true,       // 조작법 창이 열려 있으면 정지
+  pos: new THREE.Vector3(),
+  heading: 0,         // 진행 방향(요) [rad]. 0 = -Z 방향
+  bank: 0,            // 기울기(롤) [rad]. + = 오른쪽으로 기울어짐
+  pitch: 0,           // 기수 각도 [rad]. + = 위
+  speed: 0,           // [m/s]
+  onGround: true,
+  boostArmed: false,  // 출발에 쓴 버튼을 한 번 뗀 뒤부터 부스트 허용
+};
+let prevReset = false, prevBoost = false;
+
+function resetToStart() {
+  state.phase = 'ready';
+  state.pos.copy(START_POS).setY(PLANE_GROUND_Y);
+  state.heading = 0;
+  state.bank = 0;
+  state.pitch = 0;
+  state.speed = 0;
+  state.onGround = true;
+  state.boostArmed = false;
+  snapCamera();
+}
+
+// =====================================================================
+// 게임 루프:  입력 → 업데이트 → 렌더
+// =====================================================================
+let lastTime = performance.now();
+requestAnimationFrame(frame);
+
+function frame(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05); // 탭 전환 등으로 dt가 너무 커지는 것 방지 [s]
+  lastTime = now;
+
+  readInput(dt);
+  if (!state.paused) update(dt);
+  render(dt);
+
+  requestAnimationFrame(frame);
+}
+
+// ---- 1. 입력 ----
+function readInput(dt) {
+  inputSources[mode].read(dt);
+}
+
+// ---- 2. 업데이트 ----
+function update(dt) {
+  // 버튼은 "누르는 순간"(이전 프레임 false → 지금 true)에만 반응
+  const resetPressed = input.reset && !prevReset;
+  const boostPressed = input.boost && !prevBoost;
+  prevReset = input.reset;
+  prevBoost = input.boost;
+
+  if (resetPressed) { resetToStart(); return; }
+
+  if (state.phase === 'ready') {
+    if (boostPressed) { state.phase = 'flying'; sendBeep(); }
+    return;                       // 대기 중에는 움직이지 않음
+  }
+  if (state.phase === 'crashed') return;
+
+  if (!input.boost) state.boostArmed = true;
+  const boosting = input.boost && state.boostArmed;
+
+  // 속도: 스로틀이 정하는 목표 속도를 천천히 따라감 (관성)
+  const targetSpeed = input.throttle * MAX_SPEED * (boosting ? BOOST_MULTIPLIER : 1);
+  state.speed += (targetSpeed - state.speed) * Math.min(1, ACCELERATION * dt);
+  const canFly = state.speed >= TAKEOFF_SPEED;
+
+  // 롤/피치: 입력이 정하는 목표 각도를 따라감
+  const targetBank  = state.onGround ? 0 : input.roll * MAX_BANK_DEG * DEG;
+  let   targetPitch = input.pitch * MAX_PITCH_DEG * DEG;
+  if (state.onGround) targetPitch = canFly ? Math.max(0, targetPitch) : 0; // 땅에선 아래로 못 숙이고, 느리면 못 듦
+  state.bank  += (targetBank  - state.bank)  * Math.min(1, BANK_RESPONSE  * dt);
+  state.pitch += (targetPitch - state.pitch) * Math.min(1, PITCH_RESPONSE * dt);
+
+  // 선회: 기울인 만큼 자동으로 방향이 돈다 (요 = 롤에 비례). sin을 쓰면 많이 기울일수록 양력의 옆 성분이 커지는 것과 비슷
+  if (state.onGround) {
+    state.heading -= input.roll * GROUND_STEER_DEG * DEG * dt;  // 활주로에선 바퀴로 조향
+  } else {
+    state.heading -= Math.sin(state.bank) / Math.sin(MAX_BANK_DEG * DEG) * TURN_RATE_DEG * DEG * dt;
+  }
+
+  // 이동: 기수 방향 단위벡터 × 속도 × 시간
+  const forward = new THREE.Vector3(
+    -Math.sin(state.heading) * Math.cos(state.pitch),
+     Math.sin(state.pitch),
+    -Math.cos(state.heading) * Math.cos(state.pitch)
+  );
+  state.pos.addScaledVector(forward, state.speed * dt);
+
+  // 실속: 이륙 속도보다 느리면 가라앉음
+  if (!state.onGround && !canFly) {
+    state.pos.y -= (TAKEOFF_SPEED - state.speed) * SINK_PER_SPEED * dt;
+  }
+
+  // 땅과의 접촉
+  if (state.pos.y <= PLANE_GROUND_Y) {
+    if (!state.onGround) {
+      const tooSteep = state.pitch < -CRASH_PITCH_DEG * DEG || Math.abs(state.bank) > CRASH_BANK_DEG * DEG;
+      if (tooSteep) { state.phase = 'crashed'; state.speed = 0; }
+    }
+    state.pos.y = PLANE_GROUND_Y;
+    state.onGround = true;
+    state.pitch = Math.max(0, state.pitch);
+  } else if (state.pos.y > PLANE_GROUND_Y + 0.3) {
+    state.onGround = false;
+  }
+}
+
+// ---- 3. 렌더 ----
+const camTarget = new THREE.Vector3();
+function cameraGoal(out) {
+  // 비행기 진행 방향(요)만 따라감 — 롤까지 따라가면 화면이 같이 기울어 어지러움
+  return out.set(
+    state.pos.x + Math.sin(state.heading) * CAM_DISTANCE,
+    state.pos.y + CAM_HEIGHT,
+    state.pos.z + Math.cos(state.heading) * CAM_DISTANCE
+  );
+}
+function snapCamera() {
+  cameraGoal(camera.position);
+}
+
+function render(dt) {
+  plane.position.copy(state.pos);
+  plane.rotation.set(state.pitch, state.heading, -state.bank); // order YXZ
+  plane.userData.prop.rotation.z += state.speed * dt * 2;
+  shadow.position.set(state.pos.x, 0.2, state.pos.z);
+
+  if (!state.paused) {
+    cameraGoal(camTarget);
+    camera.position.lerp(camTarget, 1 - Math.exp(-CAM_FOLLOW * dt)); // 부드럽게 따라붙기 (프레임레이트와 무관)
+  }
+  camera.lookAt(state.pos.x, state.pos.y + 2, state.pos.z);
+
+  renderer.render(scene, camera);
+  drawHUD();
+}
+
+// =====================================================================
+// HUD / UI
+// =====================================================================
+const hud = document.getElementById('hud');
+const message = document.getElementById('message');
+const phoneBox = document.getElementById('phoneBox');
+
+const START_KEY = { keyboard: 'Space', sensor: '🔴 빨간 버튼', phone: '🔴 폰의 둥근 버튼' };
+const RESET_KEY = { keyboard: 'R',     sensor: '🔵 파란 버튼', phone: '🔵 폰의 처음 위치 버튼' };
+
+function drawHUD() {
+  const boosting = state.phase === 'flying' && input.boost && state.boostArmed;
+  const phoneLost = mode === 'phone' && !phoneFresh();
+
+  let extra = '';
+  if (mode === 'sensor') {
+    const sensorOk = serial.latest && performance.now() - serial.lastTime < SERIAL_TIMEOUT_MS;
+    extra = serial.latest
+      ? `<div class="dim">센서 roll ${serial.latest.roll.toFixed(1)}° · pitch ${serial.latest.pitch.toFixed(1)}°${sensorOk ? '' : ' · ⚠ 수신 끊김'}</div>`
+      : '<div class="dim">센서 데이터 기다리는 중...</div>';
+  } else if (mode === 'phone') {
+    extra = phoneLost
+      ? '<div class="dim">📱 연결 끊김 — 조종 중립</div>'
+      : `<div class="dim">폰 roll ${phone.roll.toFixed(1)}° · pitch ${phone.pitch.toFixed(1)}° · 지연 ${phone.latest.rtt ?? '--'} ms${phone.latest.sensor ? '' : ' · ⚠ 폰 센서 없음'}</div>`;
+  }
+  hud.innerHTML = `
+    <div>모드: <b>${inputSources[mode].label}</b></div>
+    <div>속도: <b>${(state.speed * 3.6).toFixed(0)}</b> km/h ${boosting ? '🔥 부스트' : ''}</div>
+    <div>고도: <b>${(state.pos.y - PLANE_GROUND_Y).toFixed(0)}</b> m</div>
+    <div>스로틀: ${(input.throttle * 100).toFixed(0)}%</div>
+    <div class="bar"><div style="width:${input.throttle * 100}%"></div></div>
+    ${extra}`;
+
+  let msg = '';
+  if (!state.paused) {
+    if (phoneLost) msg = '📱 연결 끊김 — 폰을 다시 접속하세요';
+    else if (state.phase === 'ready') msg = `${START_KEY[mode]}을 눌러 출발`;
+    else if (state.phase === 'crashed') msg = `💥 추락! ${RESET_KEY[mode]}을 눌러 처음 위치로`;
+    else if (state.onGround && state.speed < TAKEOFF_SPEED && input.throttle < TAKEOFF_SPEED / MAX_SPEED)
+      msg = '스로틀을 올려야 이륙할 수 있어요';
+  }
+  message.textContent = msg;
+  phoneBox.style.display = phoneLost && !state.paused && phoneUrl() ? 'block' : 'none';
+}
+
+let toastTimer;
+function showToast(text) {
+  const t = document.getElementById('toast');
+  t.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.textContent = '', 4000);
+}
+
+// ---- 조작법 / 모드 선택 창 ----
+const helpEl = document.getElementById('help');
+const tabs = document.querySelectorAll('.tabs [data-mode]');
+const startBtn = document.getElementById('startBtn');
+let selectedMode = 'keyboard';   // 창에서 고른 모드 (시작 버튼을 눌러야 적용)
+
+function setMode(m) { mode = m; selectedMode = m; prevReset = prevBoost = true; updateHelpUI(); }
+
+function setSerialStatus(text) { document.getElementById('serialStatus').textContent = text; }
+
+function updateHelpUI() {
+  for (const t of tabs) t.classList.toggle('active', t.dataset.mode === selectedMode);
+  for (const m of Object.keys(inputSources))
+    document.getElementById(m + 'Help').style.display = m === selectedMode ? '' : 'none';
+  document.getElementById('connectBtn').disabled = !!serial.port;
+  document.getElementById('disconnectBtn').disabled = !serial.port;
+  const src = inputSources[selectedMode];
+  startBtn.disabled = !src.ready();
+  startBtn.textContent = startBtn.disabled ? src.notReady : '비행 시작하기';
+}
+
+// 창이 열려 있는 동안 실시간 값 표시
+setInterval(() => {
+  const live = document.getElementById('serialLive');
+  if (serial.latest) {
+    const d = serial.latest;
+    live.textContent = `roll ${d.roll.toFixed(1)}°  pitch ${d.pitch.toFixed(1)}°  throttle ${d.throttle}  파랑 ${d.cal}  빨강 ${d.boost}`;
+    if (serial.port) setSerialStatus('연결됨 ✔');
+  } else live.textContent = '';
+
+  const pl = document.getElementById('phoneLive');
+  if (phoneFresh()) {
+    const d = phone.latest;
+    pl.textContent = `✔ 폰 연결됨 · roll ${d.roll.toFixed(1)}° pitch ${d.pitch.toFixed(1)}° throttle ${d.throttle} · 지연 ${d.rtt ?? '--'} ms`;
+  } else {
+    pl.textContent = phone.phones > 0 ? '폰 접속됨 — 폰에서 "시작"을 누르세요' : '폰 연결 대기 중...';
+  }
+
+  if (!helpEl.classList.contains('hidden')) updateHelpUI();
+}, 100);
+
+// 핫스팟 IP가 바뀔 수 있으니 주기적으로 다시 확인
+setInterval(() => { if (phone.serverOk) loadPhoneInfo(); }, 5000);
+
+function openHelp() {
+  state.paused = true;
+  selectedMode = mode;
+  updateHelpUI();
+  helpEl.classList.remove('hidden');
+}
+function closeHelp() {
+  helpEl.classList.add('hidden');
+  document.activeElement?.blur();   // 버튼에 포커스가 남으면 Space가 버튼을 눌러버림
+  state.paused = false;
+}
+function toggleHelp() {
+  if (helpEl.classList.contains('hidden')) openHelp();
+  else if (!startBtn.disabled) startBtn.click();
+}
+
+for (const t of tabs) t.onclick = () => { selectedMode = t.dataset.mode; updateHelpUI(); };
+document.getElementById('connectBtn').onclick = connectSerial;
+document.getElementById('disconnectBtn').onclick = async () => { await closeSerial(); onSerialLost(); };
+startBtn.onclick = () => {
+  if (selectedMode !== mode) {
+    setMode(selectedMode);
+    if (mode === 'keyboard') input.throttle = KEY_START_THROTTLE;
+    resetToStart();                 // 모드를 바꾸면 처음 위치에서 다시 시작
+  }
+  prevReset = input.reset;          // 창을 닫는 순간 눌려 있던 버튼이 "누름"으로 인식되지 않게
+  prevBoost = input.boost;
+  closeHelp();
+};
+
+resetToStart();
+updateHelpUI();
+renderPhoneConnect();
+connectPhoneLink();
+</script>
+</body>
+</html>

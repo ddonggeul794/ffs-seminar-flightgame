@@ -1,0 +1,48 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #87b5e0; font-family: "Malgun Gothic", system-ui, sans-serif; }
+canvas { display: block; }
+
+/* ---- HUD ---- */
+#hud { position: fixed; top: 12px; left: 12px; color: #fff; background: rgba(0,0,0,.45);
+       padding: 10px 14px; border-radius: 8px; font-size: 14px; line-height: 1.6; min-width: 220px; }
+#hud .bar { height: 8px; background: rgba(255,255,255,.25); border-radius: 4px; overflow: hidden; }
+#hud .bar > div { height: 100%; background: #ffd23f; width: 0; }
+.dim { opacity: .7; font-size: 12px; }
+#message { position: fixed; top: 22%; width: 100%; text-align: center; color: #fff; font-size: 26px;
+           font-weight: bold; text-shadow: 0 2px 6px rgba(0,0,0,.6); pointer-events: none; }
+#toast { position: fixed; bottom: 20px; width: 100%; text-align: center; color: #fff; font-size: 16px;
+         pointer-events: none; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+#helpHint { position: fixed; top: 12px; right: 12px; color: #fff; background: rgba(0,0,0,.45);
+            padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+#phoneBox { position: fixed; right: 12px; bottom: 12px; background: rgba(255,255,255,.95); color: #222;
+            padding: 10px; border-radius: 10px; text-align: center; font-size: 13px; display: none; }
+#phoneBox img { width: 150px; height: 150px; image-rendering: pixelated; display: block; margin: 0 auto 4px; }
+#phoneBox .code { font-family: Consolas, monospace; font-size: 18px; font-weight: bold; letter-spacing: 2px; }
+
+/* ---- 플레이 방법 선택 창 ---- */
+#setup { position: fixed; inset: 0; background: rgba(10,20,40,.75); display: flex;
+         align-items: center; justify-content: center; padding: 16px; }
+#setup.hidden { display: none; }
+.panel { background: #fff; color: #222; border-radius: 12px; padding: 24px 28px; max-width: 680px; width: 100%;
+         max-height: 100%; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+.panel h1 { margin: 0 0 4px; font-size: 24px; }
+.tabs { display: flex; gap: 8px; margin: 16px 0 12px; }
+.tabs button { flex: 1; padding: 10px 6px; font-size: 15px; border: 2px solid #3a6fd8; background: #fff;
+               color: #3a6fd8; border-radius: 8px; cursor: pointer; }
+.tabs button.active { background: #3a6fd8; color: #fff; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; margin-top: 12px; }
+td { padding: 6px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+td:first-child { white-space: nowrap; font-weight: bold; width: 40%; }
+kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 13px; }
+.note { font-size: 13px; color: #555; background: #f4f6fa; padding: 8px 10px; border-radius: 6px; margin-top: 10px; line-height: 1.6; }
+.btn { padding: 10px 16px; font-size: 15px; border: none; border-radius: 8px; cursor: pointer; background: #3a6fd8; color: #fff; }
+#startBtn { width: 100%; margin-top: 18px; padding: 14px; font-size: 17px; background: #1f9d55; }
+#startBtn:disabled { background: #bbb; cursor: not-allowed; }
+.connect { display: flex; gap: 16px; align-items: center; }
+.connect img { width: 180px; height: 180px; image-rendering: pixelated; flex: none; border: 1px solid #eee; }
+.connect .code { font-family: Consolas, monospace; font-size: 34px; font-weight: bold; letter-spacing: 4px; margin: 6px 0; }
+.connect .url { font-family: Consolas, monospace; font-size: 12px; color: #555; word-break: break-all; }
+.status { margin-top: 8px; font-size: 14px; font-weight: bold; }
+.status.ok { color: #1f9d55; }
+.status.bad { color: #c0392b; }
+@media (max-width: 560px) { .connect { flex-direction: column; align-items: flex-start; } }

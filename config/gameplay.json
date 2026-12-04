@@ -1,0 +1,59 @@
+{
+  "_설명": "테스트하면서 조정할 수치 모음. 단위는 키 이름 끝에 붙임 (Deg=도, Mps=m/s, PerS=1/초, Ms=밀리초, S=초, M=미터)",
+
+  "flight": {
+    "maxBankDeg": 60,
+    "maxPitchDeg": 30,
+    "bankResponsePerS": 4.0,
+    "pitchResponsePerS": 3.0,
+    "turnRateDegPerS": 55,
+    "maxSpeedMps": 60,
+    "accelerationPerS": 0.8,
+    "takeoffSpeedMps": 22,
+    "sinkPerMissingSpeed": 0.6,
+    "groundSteerDegPerS": 25,
+    "autoBrakeMps2": 6,
+    "crashPitchDeg": 12,
+    "crashBankDeg": 35,
+    "planeGroundYM": 1.0
+  },
+
+  "keyboard": {
+    "_설명": "키 이름은 KeyboardEvent.code. 스로틀 내림에 Ctrl은 쓰지 않음 (Ctrl+W가 탭을 닫아버림)",
+    "throttleRatePerS": 0.5,
+    "pitchUp": ["KeyW", "ArrowUp"],
+    "pitchDown": ["KeyS", "ArrowDown"],
+    "rollLeft": ["KeyA", "ArrowLeft"],
+    "rollRight": ["KeyD", "ArrowRight"],
+    "throttleUp": ["ShiftLeft", "ShiftRight", "KeyE"],
+    "throttleDown": ["KeyQ"],
+    "restart": ["KeyR"],
+    "quizAnswers": ["Digit1", "Digit2", "Digit3", "Digit4"]
+  },
+
+  "phone": {
+    "_설명": "감도·데드존·필터는 폰 쪽에서 적용해서 -1~1 값으로 보냄",
+    "maxRollDeg": 35,
+    "maxPitchDeg": 25,
+    "deadzoneDeg": 3,
+    "smoothingS": 0.08,
+    "rollSign": 1,
+    "pitchSign": 1,
+    "sendHz": 50,
+    "timeoutMs": 500,
+    "pingIntervalMs": 1000,
+    "pongTimeoutMs": 3000,
+    "reconnectMs": 1000
+  },
+
+  "net": {
+    "peerIdPrefix": "ffs-flight-",
+    "roomCodeLength": 5
+  },
+
+  "camera": {
+    "distanceM": 18,
+    "heightM": 6,
+    "followPerS": 4.0
+  }
+}

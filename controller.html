@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101826">
+<title>비행 컨트롤러</title>
+<link rel="stylesheet" href="./src/controller/controller.css">
+</head>
+<body>
+
+<div id="startScreen">
+  <h1>✈ 비행 컨트롤러</h1>
+  <p>폰을 <b>가로</b>로 양손에 쥐세요. 왼손 엄지 = 스로틀<br>
+     좌우로 기울이면 선회, 화면 윗부분을 몸 쪽으로 당기면 상승, 밀면 하강</p>
+  <div id="codeRow">
+    <label>PC 화면의 코드 <input id="codeInput" autocomplete="off" autocapitalize="characters" maxlength="8"></label>
+  </div>
+  <button id="startBtn">시작</button>
+  <div id="secure"></div>
+</div>
+
+<div id="rotateHint">📱 폰을 가로로 돌려주세요</div>
+<button id="fullscreenBtn">전체화면 다시 켜기</button>
+
+<div id="app">
+  <div id="throttle">
+    <div id="throttleFill"></div>
+    <div id="throttleLabel"><span>스로틀</span><b id="throttleValue">0%</b></div>
+  </div>
+
+  <div id="center">
+    <div id="status">
+      <span><span id="connDot" class="dot"></span><span id="connText">연결 중...</span></span>
+      <span id="latency">지연 -- ms</span>
+      <span id="phaseText"></span>
+    </div>
+    <div id="attitude">
+      <div id="horizon"></div>
+      <div id="planeMark"></div>
+      <div id="warn"></div>
+      <div id="numbers">롤 0° · 피치 0°</div>
+    </div>
+  </div>
+
+  <div id="side">
+    <button id="zeroBtn">영점<br>맞추기</button>
+    <button id="restartBtn">다시<br>시작</button>
+    <div id="wakeText"></div>
+  </div>
+</div>
+
+<script type="module" src="./src/controller/main.js"></script>
+</body>
+</html>

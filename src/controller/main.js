@@ -1,0 +1,229 @@
+// 폰 컨트롤러: 기울기·스로틀을 PeerJS로 PC에 보냄 (명세 5.4, 6장)
+import Peer from 'peerjs';
+import { createTilt, applyDeadzone, screenAngle } from './tilt.js';
+import { PROTOCOL_VERSION, CONNECT_OPTIONS, normalizeRoomCode, roomPeerId } from '../net/protocol.js';
+import gameplay from '../../config/gameplay.json';
+
+const P = gameplay.phone;
+const $ = id => document.getElementById(id);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+const state = {
+  started: false, startedAt: 0,
+  code: normalizeRoomCode(new URLSearchParams(location.search).get('room')),
+  throttle: 0,                 // 0~1
+  roll: 0, pitch: 0,           // 저역통과 필터를 거친 기울기 [°]
+  seq: 0,
+  rtt: null, lastPong: 0,
+  phase: '',
+  connError: '',
+};
+
+const tilt = createTilt();
+
+// =====================================================================
+// PeerJS 연결: 폰은 아무 ID로 Peer를 만들고 PC의 방 ID로 접속
+// =====================================================================
+let peer = null, conn = null, retryTimer = null;
+
+function connect() {
+  clearTimeout(retryTimer);
+  if (!peer || peer.destroyed) {
+    peer = new Peer();
+    peer.on('open', openConnection);
+    peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => peer.reconnect(), P.reconnectMs); });
+    peer.on('error', err => {
+      state.connError = err.type === 'peer-unavailable'
+        ? 'PC 방을 찾을 수 없어요 — 코드를 확인하거나 PC 화면의 QR을 다시 찍으세요'
+        : `연결 오류 (${err.type}) — 다시 시도 중`;
+      scheduleRetry();
+    });
+  } else if (peer.open) {
+    openConnection();
+  }
+}
+
+function openConnection() {
+  if (conn && conn.open) return;
+  const c = peer.connect(roomPeerId(state.code), CONNECT_OPTIONS);
+  conn = c;
+  c.on('open', () => {
+    state.connError = '';
+    state.lastPong = performance.now();
+    send({ t: 'hello', v: PROTOCOL_VERSION });
+    sendPing();
+  });
+  c.on('data', onMessage);
+  c.on('close', () => { if (conn === c) { conn = null; state.rtt = null; scheduleRetry(); } });
+  c.on('error', () => {});
+}
+
+function scheduleRetry() {
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(connect, P.reconnectMs);
+}
+
+function send(msg) {
+  if (conn && conn.open) { try { conn.send(msg); } catch {} }
+}
+
+function onMessage(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  switch (msg.t) {
+    case 'pong':
+      if (typeof msg.ts === 'number') {
+        state.rtt = Math.round(performance.now() - msg.ts);   // 왕복 지연 = 지금 - 보낸 시각
+        state.lastPong = performance.now();
+      }
+      break;
+    case 'vibrate':
+      if (Array.isArray(msg.pattern)) navigator.vibrate?.(msg.pattern);
+      break;
+    case 'state':
+      state.phase = msg.phase;
+      break;
+  }
+}
+
+// performance.now()는 기기마다 기준이 달라서 PC가 그대로 되돌려 준 값을 폰 시계로만 비교
+function sendPing() { send({ t: 'ping', ts: performance.now() }); }
+setInterval(() => {
+  if (!state.started) return;
+  sendPing();
+  // 응답이 없으면(네트워크 끊김 등) 직접 끊고 재접속
+  if (conn && conn.open && performance.now() - state.lastPong > P.pongTimeoutMs) conn.close();
+}, P.pingIntervalMs);
+
+// 조종값 전송: 일정 주기로 "지금 값"만 보냄
+let lastSend = performance.now();
+setInterval(() => {
+  const now = performance.now();
+  const dt = (now - lastSend) / 1000;
+  lastSend = now;
+  // 저역통과 필터(지수 평활): k = 1 - e^(-dt/τ) → 전송 주기가 흔들려도 같은 시정수 τ로 동작
+  const k = 1 - Math.exp(-dt / P.smoothingS);
+  state.roll  += ((tilt.state.have ? tilt.roll()  : 0) - state.roll)  * k;
+  state.pitch += ((tilt.state.have ? tilt.pitch() : 0) - state.pitch) * k;
+
+  if (!state.started || !conn || !conn.open) return;
+  send({
+    t: 'input',
+    seq: ++state.seq,
+    roll:  +(P.rollSign  * applyDeadzone(state.roll,  P.deadzoneDeg, P.maxRollDeg)).toFixed(3),
+    pitch: +(P.pitchSign * applyDeadzone(state.pitch, P.deadzoneDeg, P.maxPitchDeg)).toFixed(3),
+    throttle: +state.throttle.toFixed(3),
+    rtt: state.rtt,
+    sensor: tilt.state.have,
+  });
+}, 1000 / P.sendHz);
+
+// =====================================================================
+// 터치 조작 (Pointer Events: 손가락마다 따로 추적)
+// =====================================================================
+const throttleEl = $('throttle');
+function setThrottleFromY(clientY) {
+  const r = throttleEl.getBoundingClientRect();
+  state.throttle = clamp((r.bottom - clientY) / r.height, 0, 1);
+}
+throttleEl.addEventListener('pointerdown', e => { throttleEl.setPointerCapture(e.pointerId); setThrottleFromY(e.clientY); });
+throttleEl.addEventListener('pointermove', e => { if (throttleEl.hasPointerCapture(e.pointerId)) setThrottleFromY(e.clientY); });
+
+function tapButton(el, onPress) {
+  el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); el.classList.add('pressed'); onPress(); });
+  const up = () => el.classList.remove('pressed');
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+}
+tapButton($('zeroBtn'), () => { tilt.zero(); state.roll = state.pitch = 0; send({ t: 'zero' }); navigator.vibrate?.(40); });
+tapButton($('restartBtn'), () => { send({ t: 'restart' }); navigator.vibrate?.(40); });
+
+addEventListener('contextmenu', e => e.preventDefault());   // 롱프레스 메뉴 방지
+
+// =====================================================================
+// 시작: 전체화면 → 가로 고정 → 센서 → 화면 꺼짐 방지 → 연결
+// =====================================================================
+$('secure').textContent = window.isSecureContext
+  ? '🔒 보안 연결 OK'
+  : '⚠ 보안 연결이 아닙니다 — 기울기 센서가 막힐 수 있어요 (https 주소로 접속하세요)';
+if (state.code) {
+  $('codeInput').value = state.code;
+}
+
+$('startBtn').onclick = async () => {
+  const code = normalizeRoomCode($('codeInput').value);
+  if (!code) { $('codeInput').focus(); return; }
+  state.code = code;
+
+  await enterFullscreenLandscape();
+  // iOS 사파리는 센서 권한을 따로 물어야 함 (안드로이드 크롬에는 이 함수가 없음)
+  if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
+    try { await DeviceOrientationEvent.requestPermission(); } catch {}
+  }
+  tilt.start();
+  requestWakeLock();
+  state.started = true;
+  state.startedAt = performance.now();
+  document.body.classList.add('started');
+  $('startScreen').style.display = 'none';
+  connect();
+};
+
+async function enterFullscreenLandscape() {
+  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {}
+  try { await screen.orientation.lock('landscape'); }   // 전체화면일 때만 허용됨
+  catch { warnText = '가로 고정 실패 — 폰의 자동 회전을 켜고 가로로 쥐세요'; }
+}
+
+document.addEventListener('fullscreenchange', () => {
+  // 뒤로가기 제스처 등으로 전체화면이 풀리면 가로 고정도 풀림 → 다시 켜는 버튼
+  $('fullscreenBtn').style.display = state.started && !document.fullscreenElement ? 'block' : 'none';
+});
+$('fullscreenBtn').onclick = enterFullscreenLandscape;
+
+// 화면 꺼짐 방지 (Wake Lock). 다른 앱에 갔다 오면 풀리므로 돌아올 때 다시 요청
+let wakeLock = null;
+async function requestWakeLock() {
+  if (!('wakeLock' in navigator)) { $('wakeText').textContent = '화면꺼짐방지 ✖'; return; }
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    $('wakeText').textContent = '화면꺼짐방지 ✔';
+    wakeLock.addEventListener('release', () => { wakeLock = null; $('wakeText').textContent = '화면꺼짐방지 ✖'; });
+  } catch { $('wakeText').textContent = '화면꺼짐방지 ✖'; }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !state.started) return;
+  if (!wakeLock) requestWakeLock();
+  if (!conn || !conn.open) connect();   // 백그라운드에 있다 돌아오면 바로 재접속
+});
+
+// =====================================================================
+// 화면 표시
+// =====================================================================
+let warnText = '';
+const PHASE_LABEL = { lobby: 'PC: 대기 중', flying: '비행 중', gameover: '💥 추락', quiz: '퀴즈', countdown: '재개 준비', result: '도착!' };
+
+function draw() {
+  const connected = !!(conn && conn.open);
+  $('connDot').classList.toggle('on', connected);
+  $('connText').textContent = connected ? `연결됨 (${state.code})` : (state.connError || '연결 중...');
+  $('latency').textContent = `지연 ${state.rtt ?? '--'} ms`;
+  $('phaseText').textContent = connected ? (PHASE_LABEL[state.phase] ?? '') : '';
+
+  $('throttleFill').style.height = state.throttle * 100 + '%';
+  $('throttleValue').textContent = Math.round(state.throttle * 100) + '%';
+
+  const r = state.roll, p = state.pitch;
+  // 지평선: 폰을 오른쪽으로 기울이면 지평선은 반대로 기울어 보임 (조종석에서 보는 모습)
+  $('horizon').style.transform = `translateY(${clamp(p, -45, 45) * 2}px) rotate(${-r}deg)`;
+  $('numbers').textContent = `롤 ${r.toFixed(0)}° · 피치 ${p.toFixed(0)}°`;
+
+  let w = warnText;
+  if (state.started && !tilt.state.have && performance.now() - state.startedAt > 1500) {
+    const d = tilt.state.diag;
+    w = `기울기 센서 값이 안 들어옵니다 [보안 ${window.isSecureContext ? 'O' : 'X'} · 방향 ${d.orientation} · 동작 ${d.motion} · 각도 ${screenAngle()}°]`;
+  }
+  $('warn').textContent = w;
+
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);

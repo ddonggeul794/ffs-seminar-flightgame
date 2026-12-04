@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101826">
+<title>비행 컨트롤러</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #101826; color: #e8eefc;
+               font-family: system-ui, "Malgun Gothic", sans-serif;
+               touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  button { font: inherit; color: inherit; touch-action: none; }
+
+  /* ---- 조종 화면 (가로 기준) : 왼쪽 스로틀 | 가운데 상태 | 오른쪽 출발/부스트 ---- */
+  #app { display: grid; grid-template-columns: 120px 1fr 190px; gap: 14px; height: 100%;
+         padding: 14px max(14px, env(safe-area-inset-right)) 14px max(14px, env(safe-area-inset-left)); }
+
+  #throttle { position: relative; border-radius: 18px; background: #1d2a40; overflow: hidden; border: 2px solid #33476b; }
+  #throttleFill { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(#ffcf3f, #ff8a00); }
+  #throttleLabel { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+                   justify-content: center; font-weight: bold; text-shadow: 0 1px 3px #000; pointer-events: none; }
+  #throttleLabel b { font-size: 26px; }
+
+  #center { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  #status { display: flex; gap: 12px; align-items: center; justify-content: center; font-size: 15px; flex-wrap: wrap; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #e63946; margin-right: 5px; }
+  .dot.on { background: #2ecc71; }
+  #attitude { flex: 1; position: relative; border-radius: 16px; background: #16233a; overflow: hidden; min-height: 80px; }
+  #horizon { position: absolute; left: -50%; right: -50%; top: 50%; height: 3px; background: #7fb3ff; }
+  #planeMark { position: absolute; left: 50%; top: 50%; width: 90px; height: 4px; margin: -2px 0 0 -45px;
+               background: #ffcf3f; border-radius: 2px; }
+  #numbers { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 14px; opacity: .85; }
+  #warn { position: absolute; left: 0; right: 0; top: 8px; text-align: center; color: #ffb4b4; font-size: 14px; padding: 0 8px; }
+  #buttons { display: flex; gap: 10px; }
+  #buttons button { flex: 1; padding: 14px 6px; border-radius: 12px; border: 2px solid #3a6fd8; background: #1d2a40; font-size: 16px; }
+  #buttons button.pressed { background: #3a6fd8; }
+  #resetBtn { border-color: #4f7cff !important; }
+
+  #boost { border-radius: 50%; align-self: center; justify-self: center; width: 170px; height: 170px; border: 4px solid #ff6b6b;
+           background: radial-gradient(#e63946, #9b1c27); font-size: 20px; font-weight: bold; line-height: 1.3; }
+  #boost.pressed { background: radial-gradient(#ff8a8a, #e63946); transform: scale(.96); }
+
+  /* ---- 시작 화면 ---- */
+  #startScreen { position: fixed; inset: 0; background: #101826; display: flex; flex-direction: column;
+                 align-items: center; justify-content: center; gap: 14px; padding: 20px; text-align: center; z-index: 10; }
+  #startScreen h1 { margin: 0; font-size: 24px; }
+  #startScreen p { margin: 0; font-size: 15px; line-height: 1.6; opacity: .9; }
+  #startBtn { padding: 16px 48px; font-size: 20px; border-radius: 14px; border: none; background: #1f9d55; }
+  #secure { font-size: 13px; }
+
+  /* 시작 후 세로로 들고 있으면 안내 */
+  #rotateHint { display: none; position: fixed; inset: 0; background: #101826; z-index: 5;
+                align-items: center; justify-content: center; font-size: 20px; text-align: center; padding: 20px; }
+  @media (orientation: portrait) { body.started #rotateHint { display: flex; } }
+
+  #fullscreenBtn { display: none; position: fixed; top: 6px; left: 50%; transform: translateX(-50%); z-index: 6;
+                   padding: 6px 14px; border-radius: 8px; border: 1px solid #556; background: #1d2a40; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<div id="startScreen">
+  <h1>✈ 비행 컨트롤러</h1>
+  <p>폰을 <b>가로</b>로 양손에 쥐세요. 왼손 엄지 = 스로틀, 오른손 엄지 = 출발/부스트<br>
+     좌우로 기울이면 선회, 화면 윗부분을 몸 쪽으로 당기면 상승, 밀면 하강</p>
+  <button id="startBtn">시작</button>
+  <div id="secure"></div>
+</div>
+
+<div id="rotateHint">📱 폰을 가로로 돌려주세요</div>
+<button id="fullscreenBtn">전체화면 다시 켜기</button>
+
+<div id="app">
+  <div id="throttle">
+    <div id="throttleFill"></div>
+    <div id="throttleLabel"><span>스로틀</span><b id="throttleValue">60%</b></div>
+  </div>
+
+  <div id="center">
+    <div id="status">
+      <span><span id="connDot" class="dot"></span><span id="connText">연결 중...</span></span>
+      <span id="latency">지연 -- ms</span>
+      <span id="wakeText"></span>
+    </div>
+    <div id="attitude">
+      <div id="horizon"></div>
+      <div id="planeMark"></div>
+      <div id="warn"></div>
+      <div id="numbers">롤 0° · 피치 0°</div>
+    </div>
+    <div id="buttons">
+      <button id="zeroBtn">영점 맞추기</button>
+      <button id="resetBtn">🔵 처음 위치</button>
+    </div>
+  </div>
+
+  <button id="boost">🔴<br>출발<br>부스트</button>
+</div>
+
+<script>
+// =====================================================================
+// 설정값  (감도·데드존·필터는 PC 게임 index.html 맨 위에서 조절)
+// =====================================================================
+const SEND_HZ          = 50;    // 조종값 전송 횟수 [회/초]
+const PING_INTERVAL_MS = 1000;  // 지연 측정 주기 [ms]
+const PONG_TIMEOUT_MS  = 3000;  // 이 시간 동안 응답이 없으면 연결을 끊고 다시 접속 [ms]
+const RECONNECT_MS     = 1000;  // 끊긴 뒤 재접속 시도 간격 [ms]
+const START_THROTTLE   = 60;    // 시작 스로틀 [%]
+const MIN_PRESS_MS     = 150;   // 버튼을 아주 짧게 톡 눌러도 최소 이 시간은 "눌림"으로 보냄 [ms]
+const DEBUG_DIAG       = false; // true면 센서 진단 정보를 항상 표시
+
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const $ = id => document.getElementById(id);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const wrap180 = a => ((a + 180) % 360 + 360) % 360 - 180;
+
+const state = {
+  started: false,
+  absRoll: 0, absPitch: 0,     // 폰의 절대 기울기 [°]
+  zeroRoll: 0, zeroPitch: 0,   // 영점 [°]
+  haveOrientation: false,      // 기울기 센서 값이 한 번이라도 들어왔나
+  needZero: true,              // 첫 센서 값이 들어오면 자동으로 영점 잡기
+  throttle: START_THROTTLE,
+  boostDown: false, boostUntil: 0,
+  resetDown: false, resetUntil: 0,
+  rtt: null, lastPong: 0, seq: 0,
+};
+
+// =====================================================================
+// 기울기 계산
+// =====================================================================
+// deviceorientation의 beta/gamma(오일러각)는 각도가 커지면 값이 갑자기 뒤집히는 구간이 있어서
+// 그대로 쓰지 않고, "위쪽(중력 반대) 방향 벡터"로 바꿔서 계산한다 (아두이노 가속도계와 같은 발상).
+//
+// 기기 좌표계 (세로로 들었을 때 기준): x = 화면 오른쪽, y = 화면 위쪽, z = 화면에서 나를 향하는 쪽
+// W3C 정의상 회전 순서는 Z(alpha) → X(beta) → Y(gamma). 이걸로 위쪽 벡터를 기기 좌표로 나타내면
+//   up = ( -cosβ·sinγ,  sinβ,  cosβ·cosγ )
+// 평평하게 놓으면 (0,0,1), 세로로 세우면 (0,1,0). alpha(나침반 방향)는 필요 없음.
+function onOrientation(e) {
+  if (e.beta == null || e.gamma == null) return;
+  diag.orientation++;
+  lastOrientationTime = performance.now();
+  const b = e.beta * D2R, g = e.gamma * D2R;
+  applyUpVector(
+    -Math.cos(b) * Math.sin(g),
+     Math.sin(b),
+     Math.cos(b) * Math.cos(g)
+  );
+}
+
+// 대체 경로: deviceorientation이 안 들어오는 기기/설정이면 가속도계의 중력 값을 직접 사용.
+// 가만히 있을 때 가속도계는 중력의 "반작용"(위쪽 방향, 9.8 m/s²)을 잰다 → 정규화하면 곧 위쪽 벡터.
+// (아두이노 1~2단계에서 가속도로 각도를 구한 것과 같은 원리. 자이로 융합이 없어서 흔들림에는 더 민감)
+// 안드로이드 크롬 기준: 화면이 위를 보게 평평히 두면 z ≈ +9.8
+let lastOrientationTime = -1e9;
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity;
+  if (!a || a.x == null) return;
+  diag.motion++;
+  if (performance.now() - lastOrientationTime < 300) return; // deviceorientation이 오고 있으면 그쪽을 씀
+  const n = Math.hypot(a.x, a.y, a.z);
+  if (n < 1) return;
+  applyUpVector(a.x / n, a.y / n, a.z / n);
+}
+
+const diag = { orientation: 0, motion: 0 };
+
+// 기기 좌표계의 위쪽 벡터 (dx, dy, dz) → 화면 기준 롤/피치
+function applyUpVector(dx, dy, dz) {
+  // 가로 모드에서는 "화면의 오른쪽/위쪽"이 기기 축과 달라짐 → 화면 회전 각도에 맞춰 축을 바꿈
+  //   90° : 기기 윗부분이 왼쪽으로 간 가로 (화면 오른쪽 = 기기 -y, 화면 위쪽 = 기기 +x)
+  //   270°: 기기 윗부분이 오른쪽으로 간 가로 (반대 방향)
+  let x, y;
+  switch (screenAngle()) {
+    case 90:  x = -dy; y =  dx; break;
+    case 180: x = -dx; y = -dy; break;
+    case 270: x =  dy; y = -dx; break;
+    default:  x =  dx; y =  dy;
+  }
+  const z = dz;
+
+  // 롤: 위쪽 벡터가 화면 좌우 방향으로 얼마나 기울었나. 오른쪽이 내려가면 +
+  state.absRoll  = Math.asin(clamp(-x, -1, 1)) * R2D;
+  // 피치: 화면 위-앞 평면에서 위쪽 벡터의 각도. 화면 윗부분을 몸 쪽으로 당기면 +
+  state.absPitch = Math.atan2(y, z) * R2D;
+
+  state.haveOrientation = true;
+  if (state.needZero) { zero(); state.needZero = false; }
+}
+
+function screenAngle() {
+  const a = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0;
+  return ((a % 360) + 360) % 360;
+}
+
+function zero() {
+  state.zeroRoll = state.absRoll;
+  state.zeroPitch = state.absPitch;
+}
+
+function relRoll()  { return state.absRoll - state.zeroRoll; }
+function relPitch() { return wrap180(state.absPitch - state.zeroPitch); }
+
+// =====================================================================
+// WebSocket: 페이지와 같은 주소/포트 (https면 wss) → 인증서 허용 한 번으로 끝
+// =====================================================================
+let ws = null;
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws?role=phone`);
+  ws.onopen = () => { state.lastPong = performance.now(); sendPing(); };
+  ws.onmessage = e => {
+    let d; try { d = JSON.parse(e.data); } catch { return; }
+    if (d.type === 'pong' && typeof d.t === 'number') {
+      state.rtt = Math.round(performance.now() - d.t);   // 왕복 지연 = 지금 - 보낸 시각
+      state.lastPong = performance.now();
+    }
+  };
+  ws.onclose = () => { ws = null; state.rtt = null; setTimeout(connect, RECONNECT_MS); };
+  ws.onerror = () => { try { ws.close(); } catch {} };
+}
+
+function sendPing() {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping', t: performance.now() }));
+}
+setInterval(() => {
+  sendPing();
+  // 서버가 응답하지 않으면(와이파이 끊김 등) 직접 끊고 재접속
+  if (ws && ws.readyState === WebSocket.OPEN && performance.now() - state.lastPong > PONG_TIMEOUT_MS) ws.close();
+}, PING_INTERVAL_MS);
+
+// 조종값 전송: 일정 주기로 "지금 값"만 보냄. 아직 못 나간 데이터가 있으면 이번 값은 버림 (다음 값이 더 최신)
+setInterval(() => {
+  if (!ws || ws.readyState !== WebSocket.OPEN || !state.started) return;
+  if (ws.bufferedAmount > 0) return;
+  const now = performance.now();
+  ws.send(JSON.stringify({
+    type: 'ctrl',
+    seq: ++state.seq,
+    roll:  state.haveOrientation ? +relRoll().toFixed(1)  : 0,
+    pitch: state.haveOrientation ? +relPitch().toFixed(1) : 0,
+    throttle: Math.round(state.throttle),
+    boost: state.boostDown || now < state.boostUntil ? 1 : 0,
+    reset: state.resetDown || now < state.resetUntil ? 1 : 0,
+    sensor: state.haveOrientation ? 1 : 0,
+    rtt: state.rtt,
+  }));
+}, 1000 / SEND_HZ);
+
+// =====================================================================
+// 터치 조작 (Pointer Events: 손가락마다 따로 추적 → 스로틀과 부스트를 동시에 가능)
+// =====================================================================
+const throttleEl = $('throttle');
+function setThrottleFromY(clientY) {
+  const r = throttleEl.getBoundingClientRect();
+  state.throttle = clamp((r.bottom - clientY) / r.height * 100, 0, 100);
+}
+throttleEl.addEventListener('pointerdown', e => { throttleEl.setPointerCapture(e.pointerId); setThrottleFromY(e.clientY); });
+throttleEl.addEventListener('pointermove', e => { if (throttleEl.hasPointerCapture(e.pointerId)) setThrottleFromY(e.clientY); });
+
+// 누르고 있는 동안 true. 아주 짧게 눌러도 MIN_PRESS_MS 동안은 눌림으로 보내서 PC가 놓치지 않게
+function holdButton(el, onDown, onUp) {
+  el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); el.classList.add('pressed'); onDown(); });
+  const up = () => { el.classList.remove('pressed'); onUp(); };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+}
+holdButton($('boost'),
+  () => { state.boostDown = true; state.boostUntil = performance.now() + MIN_PRESS_MS; navigator.vibrate?.(20); },
+  () => { state.boostDown = false; });
+holdButton($('resetBtn'),
+  () => { zero(); state.resetDown = true; state.resetUntil = performance.now() + MIN_PRESS_MS; navigator.vibrate?.(40); },
+  () => { state.resetDown = false; });
+holdButton($('zeroBtn'), () => { zero(); navigator.vibrate?.(40); }, () => {});
+
+// 롱프레스 메뉴/스크롤 방지
+addEventListener('contextmenu', e => e.preventDefault());
+
+// =====================================================================
+// 시작: 전체화면 → 가로 고정 → 센서 → 화면 꺼짐 방지
+// =====================================================================
+$('secure').textContent = window.isSecureContext
+  ? '🔒 보안 연결 OK'
+  : '⚠ 보안 연결이 아닙니다 — 기울기 센서가 막힐 수 있어요 (https 주소로 접속하세요)';
+
+$('startBtn').onclick = async () => {
+  await enterFullscreenLandscape();
+  // iOS 사파리는 권한을 따로 물어야 함 (안드로이드 크롬에는 이 함수가 없음)
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    try { await DeviceOrientationEvent.requestPermission(); } catch {}
+  }
+  addEventListener('deviceorientation', onOrientation);
+  addEventListener('devicemotion', onMotion);
+  requestWakeLock();
+  state.started = true;
+  state.startedAt = performance.now();
+  document.body.classList.add('started');
+  $('startScreen').style.display = 'none';
+};
+
+async function enterFullscreenLandscape() {
+  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {}
+  try { await screen.orientation.lock('landscape'); }   // 전체화면일 때만 허용됨
+  catch { showWarn('가로 고정 실패 — 폰의 자동 회전을 끄고 가로로 쥐세요'); }
+}
+
+document.addEventListener('fullscreenchange', () => {
+  // 뒤로가기 제스처 등으로 전체화면이 풀리면 가로 고정도 풀림 → 다시 켜는 버튼 표시
+  $('fullscreenBtn').style.display = state.started && !document.fullscreenElement ? 'block' : 'none';
+});
+$('fullscreenBtn').onclick = enterFullscreenLandscape;
+
+// 화면 꺼짐 방지 (Wake Lock). 다른 앱으로 갔다 오면 풀리므로 돌아올 때 다시 요청
+let wakeLock = null;
+async function requestWakeLock() {
+  if (!('wakeLock' in navigator)) { $('wakeText').textContent = '화면꺼짐방지 ✖'; return; }
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    $('wakeText').textContent = '화면꺼짐방지 ✔';
+    wakeLock.addEventListener('release', () => { wakeLock = null; $('wakeText').textContent = '화면꺼짐방지 ✖'; });
+  } catch { $('wakeText').textContent = '화면꺼짐방지 ✖'; }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state.started && !wakeLock) requestWakeLock();
+});
+
+// =====================================================================
+// 화면 표시
+// =====================================================================
+let warnText = '';
+function showWarn(t) { warnText = t; }
+
+function draw() {
+  const connected = ws && ws.readyState === WebSocket.OPEN;
+  $('connDot').classList.toggle('on', !!connected);
+  $('connText').textContent = connected ? '연결됨' : '연결 끊김 — 재접속 중...';
+  $('latency').textContent = `지연 ${state.rtt ?? '--'} ms`;
+
+  $('throttleFill').style.height = state.throttle + '%';
+  $('throttleValue').textContent = Math.round(state.throttle) + '%';
+
+  const r = relRoll(), p = relPitch();
+  // 지평선: 폰을 오른쪽으로 기울이면 지평선은 화면에서 반대로 기울어 보임 (조종석에서 보는 모습)
+  $('horizon').style.transform = `translateY(${clamp(p, -45, 45) * 2}px) rotate(${-r}deg)`;
+  $('numbers').textContent = `롤 ${r.toFixed(0)}° · 피치 ${p.toFixed(0)}°`;
+
+  let w = warnText;
+  if (state.started && !state.haveOrientation && performance.now() - state.startedAt > 1500)
+    w = '기울기 센서 값이 안 들어옵니다 — 아래 진단 참고';
+  // 진단: 보안 연결 여부와 센서 이벤트가 몇 번 들어왔는지
+  if (state.started && (!state.haveOrientation || DEBUG_DIAG))
+    w += ` [보안 ${window.isSecureContext ? 'O' : 'X'} · 방향 ${diag.orientation} · 동작 ${diag.motion} · 각도 ${screenAngle()}°]`;
+  $('warn').textContent = w;
+
+  requestAnimationFrame(draw);
+}
+
+connect();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
