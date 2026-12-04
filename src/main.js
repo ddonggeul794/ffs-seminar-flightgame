@@ -1,13 +1,16 @@
-// PC 게임 진입점: 플레이 방법 선택 → 비행
+// PC 게임 진입점: 플레이 방법 선택 → 코스 선택 → 비행 → 결과
 import qrcode from 'qrcode-generator';
 import { createScene } from './game/scene.js';
-import { createFlightState, resetFlight, stepFlight } from './game/flight.js';
+import { createFlightState } from './game/flight.js';
+import { createRun, startRun, stepRun, elapsedMs, destinationOf } from './game/run.js';
+import { destinations, isOpen, headingToCompass } from './game/world.js';
 import { KeyboardInput } from './input/KeyboardInput.js';
 import { PhoneInput } from './input/PhoneInput.js';
 import gameplay from '../config/gameplay.json';
 
 const $ = id => document.getElementById(id);
 const F = gameplay.flight;
+const PROGRAMS = { worship: '예배', seminar: '세미나', milk: '밀크' };
 
 // ---------------------------------------------------------------------
 // 입력 소스
@@ -16,15 +19,35 @@ const keyboard = new KeyboardInput();
 const phone = new PhoneInput();
 const sources = { keyboard, phone };
 const LABEL = { keyboard: '⌨ 키보드', phone: '📱 폰' };
-let mode = null;              // 비행에 쓰는 입력 (시작 버튼을 눌러야 정해짐)
-let selected = 'phone';       // 창에서 고른 탭
+
+// 메뉴에서 고른 값 (시작을 눌러야 적용)
+const choice = { mode: 'phone', program: 'seminar', dest: destinations.find(d => isOpen(d.id))?.id };
+let mode = null;              // 지금 비행에 쓰는 입력
+
+// ---------------------------------------------------------------------
+// 최고 기록 (6단계에서 Supabase로 옮김. 지금은 이 브라우저에만 저장)
+// ---------------------------------------------------------------------
+const bestKey = (dest, program) => `ffs.best.${dest}.${program}`;
+const getBest = (dest, program) => Number(localStorage.getItem(bestKey(dest, program))) || null;
+function saveBest(dest, program, ms) {
+  const old = getBest(dest, program);
+  if (old && old <= ms) return false;
+  localStorage.setItem(bestKey(dest, program), String(Math.round(ms)));
+  return true;
+}
+
+export function fmtTime(ms, cs = true) {
+  const t = Math.max(0, ms) / 1000, m = Math.floor(t / 60), s = t - m * 60;
+  return cs ? `${m}:${s.toFixed(2).padStart(5, '0')}` : `${m}:${String(Math.round(s)).padStart(2, '0')}`;
+}
 
 // ---------------------------------------------------------------------
 // 게임 상태와 루프
 // ---------------------------------------------------------------------
 const view = createScene(document.body);
 const flight = createFlightState();
-let paused = true;            // 플레이 방법 창이 열려 있으면 정지
+const run = createRun();
+let paused = true;            // 메뉴가 열려 있으면 물리 정지 (타이머는 계속 흐름)
 let lastPhase = null;
 view.snapCamera(flight);
 
@@ -38,30 +61,43 @@ function frame(now) {
   for (const src of Object.values(sources)) src.update(dt);
   const input = mode ? sources[mode] : null;
 
-  if (!paused && input) {
-    if (input.takeRestart()) restart();
-    input.takeQuizAnswer();   // 퀴즈는 5단계. 지금은 버림
-    const ev = stepFlight(flight, input, dt);
-    if (ev === 'crash') input.notify({ t: 'vibrate', pattern: [300, 100, 300] });
-  } else {
-    keyboard.takeRestart();
-    phone.takeRestart();
+  const restartReq = keyboard.takeRestart() | phone.takeRestart();
+  keyboard.takeQuizAnswer(); phone.takeQuizAnswer();   // 퀴즈는 5단계. 지금은 버림
+
+  if (!paused && input && run.destId) {
+    if (restartReq) restartRun();
+    const ev = stepRun(run, flight, input, dt, now);
+    if (ev === 'crash') onCrash();
+    else if (ev === 'landed') onLanded();
   }
   sendPhaseIfChanged();
 
   view.render(flight, dt, !paused);
-  drawHUD(input);
+  drawHUD(input, now);
   requestAnimationFrame(frame);
 }
 
-function restart() {
-  resetFlight(flight);
+function restartRun() {
+  if (mode === 'keyboard') keyboard.throttle = 0;   // 바로 출발해 버리지 않게
+  startRun(run, flight, run.destId, run.program);
   view.snapCamera(flight);
+  $('result').classList.add('hidden');
 }
 
-// 폰에 현재 단계 알림 (lobby | flying | gameover ...)
+function onCrash() {
+  sources[mode].notify({ t: 'vibrate', pattern: [300, 100, 300] });
+  showResult();
+}
+function onLanded() {
+  sources[mode].notify({ t: 'vibrate', pattern: [80, 60, 80] });
+  showResult();
+}
+
+// 폰에 현재 단계 알림 (lobby | flying | result | gameover)
 function sendPhaseIfChanged() {
-  const phase = paused ? 'lobby' : flight.phase === 'crashed' ? 'gameover' : 'flying';
+  const phase = paused ? 'lobby'
+    : run.phase === 'landed' ? 'result'
+    : run.phase === 'gameover' ? 'gameover' : 'flying';
   if (phase === lastPhase) return;
   lastPhase = phase;
   phone.send({ t: 'state', phase });
@@ -74,32 +110,50 @@ phone.onChange = () => { lastPhase = null; renderPhonePane(); updateSetupUI(); }
 // ---------------------------------------------------------------------
 const hud = $('hud'), message = $('message'), phoneBox = $('phoneBox');
 
-function drawHUD(input) {
-  if (!input) { hud.style.display = 'none'; return; }
-  hud.style.display = '';
+function drawHUD(input, now) {
+  const active = !!(input && run.destId);
+  hud.style.display = $('topCenter').style.display = active ? '' : 'none';
+  if (!active) { message.textContent = ''; phoneBox.style.display = 'none'; return; }
+
+  const dest = destinationOf(run);
+  const dx = dest.x - flight.pos.x, dz = dest.z - flight.pos.z;
+  const dist = Math.hypot(dx, dz);
+  // 목적지 방향 화살표: 진행 방향 기준 상대 각도 (위 = 정면)
+  const bearing = Math.atan2(dx, -dz) * 180 / Math.PI;
+  $('arrow').style.transform = `rotate(${bearing - headingToCompass(flight.heading)}deg)`;
+  const eta = flight.speed > 1 ? fmtTime(dist / flight.speed * 1000, false) : '--:--';
+  $('destText').textContent = `${dest.name} ${(dist / 1000).toFixed(1)} km · 도착까지 ${eta}`;
+  $('timer').textContent = fmtTime(elapsedMs(run, now));
+
   const phoneLost = mode === 'phone' && !phone.ready;
   let extra = '';
   if (mode === 'phone') {
     extra = phoneLost
       ? '<div class="dim">📱 연결 끊김 — 조종 중립</div>'
-      : `<div class="dim">roll ${phone.roll.toFixed(2)} · pitch ${phone.pitch.toFixed(2)} · 지연 ${phone.rtt ?? '--'} ms${phone.sensorOk ? '' : ' · ⚠ 폰 센서 없음'}</div>`;
+      : `<div class="dim">지연 ${phone.rtt ?? '--'} ms${phone.sensorOk ? '' : ' · ⚠ 폰 센서 없음'}</div>`;
   }
+  const best = getBest(run.destId, run.program);
+  const vs = flight.vy;
   hud.innerHTML = `
-    <div>조작: <b>${LABEL[mode]}</b></div>
+    <div>${PROGRAMS[run.program]} · 서울 → <b>${dest.name}</b></div>
+    <div class="dim">목표 ${fmtTime(dest.targetTimeSec * 1000, false)} · 내 최고 ${best ? fmtTime(best) : '없음'}</div>
     <div>속도: <b>${(flight.speed * 3.6).toFixed(0)}</b> km/h</div>
-    <div>고도: <b>${(flight.pos.y - F.planeGroundYM).toFixed(0)}</b> m</div>
-    <div>스로틀: ${(input.throttle * 100).toFixed(0)}%</div>
+    <div>고도: <b>${(flight.pos.y - F.planeGroundYM).toFixed(0)}</b> m
+      <span class="dim">${vs > 0.3 ? '▲' : vs < -0.3 ? '▼' : ''} ${Math.abs(vs).toFixed(1)} m/s</span></div>
+    <div>스로틀: ${(input.throttle * 100).toFixed(0)}% · ${LABEL[mode]}</div>
     <div class="bar"><div style="width:${input.throttle * 100}%"></div></div>
     ${extra}`;
 
   let msg = '';
   if (!paused) {
-    const restartKey = mode === 'phone' ? '폰의 "다시 시작"' : 'R 키';
     if (phoneLost) msg = '📱 연결 끊김 — 폰을 다시 접속하세요';
-    else if (flight.phase === 'crashed') msg = `💥 추락! ${restartKey}를 눌러 처음 위치로`;
-    else if (flight.phase === 'ready') msg = mode === 'phone' ? '스로틀 슬라이더를 올려 출발' : 'Shift(또는 E)로 스로틀을 올려 출발';
-    else if (flight.onGround && flight.speed < F.takeoffSpeedMps && input.throttle < F.takeoffSpeedMps / F.maxSpeedMps)
-      msg = '스로틀을 더 올려야 이륙할 수 있어요';
+    else if (run.phase === 'ready') msg = mode === 'phone' ? '스로틀을 올리면 출발 — 기록 시작!' : 'Shift(또는 E)로 스로틀을 올리면 출발 — 기록 시작!';
+    else if (run.phase === 'rollout') msg = flight.speed > 0 && input.throttle > 0 ? '스로틀을 0으로 내려 완전히 멈추세요' : '';
+    else if (run.phase === 'flying') {
+      if (flight.onGround && flight.speed < F.takeoffSpeedMps && input.throttle < F.takeoffSpeedMps / F.maxSpeedMps)
+        msg = '스로틀을 더 올려야 이륙할 수 있어요';
+      else if (dist < 1500) msg = `${dest.name} 활주로에 천천히, 수평으로 내려앉으세요`;
+    }
   }
   message.textContent = msg;
   phoneBox.style.display = phoneLost && !paused ? 'block' : 'none';
@@ -113,10 +167,42 @@ function showToast(text) {
 }
 
 // ---------------------------------------------------------------------
-// 플레이 방법 선택 창
+// 결과 / 게임 오버
 // ---------------------------------------------------------------------
-const setup = $('setup'), startBtn = $('startBtn');
-const tabs = document.querySelectorAll('.tabs [data-mode]');
+function showResult() {
+  const dest = destinationOf(run);
+  const restartKey = mode === 'phone' ? '폰의 "다시 시작" 또는 R' : 'R';
+  if (run.phase === 'landed') {
+    const ms = elapsedMs(run, performance.now());
+    const prev = getBest(run.destId, run.program);
+    const isBest = saveBest(run.destId, run.program, ms);
+    const target = dest.targetTimeSec * 1000;
+    $('resultTitle').textContent = `🛬 ${dest.name} 착륙 성공!`;
+    $('resultBody').innerHTML = `
+      <div class="big">${fmtTime(ms)}</div>
+      <div>목표 ${fmtTime(target, false)} — ${ms <= target ? '✔ 목표 시간 안에 도착!' : `${fmtTime(ms - target)} 늦었어요`}</div>
+      <div>${isBest ? (prev ? `🎉 최고 기록 갱신! (이전 ${fmtTime(prev)})` : '🎉 첫 기록!') : `내 최고 기록 ${fmtTime(prev)}`}</div>
+      <div class="dim">접지 하강 ${run.touchdown.sinkMps.toFixed(1)} m/s · 접지 속도 ${(run.touchdown.speedMps * 3.6).toFixed(0)} km/h</div>`;
+  } else {
+    $('resultTitle').textContent = '💥 게임 오버';
+    $('resultBody').innerHTML = `
+      <div class="reason">${run.reason}</div>
+      <div>기록 없음 · 비행 시간 ${fmtTime(elapsedMs(run, performance.now()))}</div>
+      <div class="dim">${restartKey}로 다시 도전</div>`;
+  }
+  $('result').classList.remove('hidden');
+}
+
+$('retryBtn').onclick = () => { document.activeElement?.blur(); restartRun(); };
+$('menuBtn').onclick = () => openSetup(2);
+
+// ---------------------------------------------------------------------
+// 시작 메뉴: ① 플레이 방법 → ② 코스 선택
+// ---------------------------------------------------------------------
+const setup = $('setup');
+const modeTabs = document.querySelectorAll('#modeTabs [data-mode]');
+const programTabs = document.querySelectorAll('#programTabs [data-program]');
+let step = 1;
 
 function qrDataUrl(text) {
   const qr = qrcode(0, 'M');   // 0 = 크기 자동, M = 오류 정정 15%
@@ -128,83 +214,126 @@ function qrDataUrl(text) {
 let lastQrCode = null;
 function renderPhonePane() {
   const st = phone.status;
-  if (phone.code && phone.code !== lastQrCode && phone.peer?.open) {
+  const ready = !!phone.peer?.open;
+  if (ready && phone.code !== lastQrCode) {
     lastQrCode = phone.code;
     const img = qrDataUrl(phone.controllerUrl());
     $('qrImg').src = img;
     phoneBox.querySelector('img').src = img;
   }
-  const ready = !!phone.peer?.open;
   $('roomCode').textContent = ready ? phone.code : '-----';
   phoneBox.querySelector('.code').textContent = ready ? phone.code : '';
   $('phoneUrl').textContent = new URL('controller.html', location.href).href.split('?')[0];
   const el = $('phoneStatus');
-  const text = {
+  el.textContent = {
     starting: '연결 준비 중...',
     waiting:  '폰 접속 기다리는 중...',
     connected: `✔ 폰 연결됨 · 지연 ${phone.rtt ?? '--'} ms`,
     lost:     '연결 끊김 — 폰에서 다시 접속하세요',
     error:    phone.error,
   }[st];
-  el.textContent = text;
   el.className = 'status' + (st === 'connected' ? ' ok' : st === 'error' || st === 'lost' ? ' bad' : '');
 }
 
 // 키보드 조작표는 gameplay.json의 키 배치에서 만듦
 const KEY_LABEL = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ShiftLeft: 'Shift', ShiftRight: 'Shift' };
-function keyName(code) { return KEY_LABEL[code] ?? code.replace(/^Key|^Digit/, ''); }
-function keys(list) { return [...new Set(list.map(keyName))].map(k => `<kbd>${k}</kbd>`).join(' '); }
+const keyName = code => KEY_LABEL[code] ?? code.replace(/^Key|^Digit/, '');
+const keys = list => [...new Set(list.map(keyName))].map(k => `<kbd>${k}</kbd>`).join(' ');
 {
   const K = gameplay.keyboard;
   $('keyTable').innerHTML = [
     [keys(K.rollLeft) + ' / ' + keys(K.rollRight), '좌우로 기울이기(롤) → 기울인 쪽으로 선회'],
     [keys(K.pitchUp) + ' / ' + keys(K.pitchDown), '기수 올리기(상승) / 내리기(하강)'],
-    [keys(K.throttleUp) + ' / ' + keys(K.throttleDown), '스로틀 올리기 / 내리기. 올리면 출발'],
+    [keys(K.throttleUp) + ' / ' + keys(K.throttleDown), '스로틀 올리기 / 내리기. 올리면 출발, 0이면 브레이크'],
     [keys(K.quizAnswers), '퀴즈 답 고르기 (5단계에서)'],
-    [keys(K.restart), '다시 시작 (활주로 처음 위치로)'],
-    ['<kbd>Esc</kbd>', '이 창 다시 열기 (일시정지)'],
+    [keys(K.restart), '같은 코스 다시 시작'],
+    ['<kbd>Esc</kbd>', '메뉴 열기 (시간은 계속 흐름)'],
   ].map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
 }
 
-function updateSetupUI() {
-  for (const t of tabs) t.classList.toggle('active', t.dataset.mode === selected);
-  $('phonePane').style.display = selected === 'phone' ? '' : 'none';
-  $('keyboardPane').style.display = selected === 'keyboard' ? '' : 'none';
-  const ok = sources[selected].ready;
-  startBtn.disabled = !ok;
-  startBtn.textContent = ok ? '비행 시작' : '폰을 먼저 연결하고 폰에서 "시작"을 누르세요';
+function renderDestList() {
+  $('destList').innerHTML = '';
+  for (const d of destinations) {
+    const b = document.createElement('button');
+    const best = getBest(d.id, choice.program);
+    const open = isOpen(d.id);
+    b.disabled = !open;
+    b.classList.toggle('active', d.id === choice.dest);
+    b.innerHTML = `<b>${d.name}</b> <span class="dim">${d.region}</span><br>
+      목표 ${fmtTime(d.targetTimeSec * 1000, false)}<br>
+      ${open ? `최고 ${best ? fmtTime(best) : '-'}` : '<span class="dim">4단계에서 열려요</span>'}`;
+    b.onclick = () => { choice.dest = d.id; updateSetupUI(); };
+    $('destList').appendChild(b);
+  }
 }
 
-// 창이 열려 있는 동안 연결 상태·지연 실시간 갱신
-setInterval(() => { if (!setup.classList.contains('hidden')) { renderPhonePane(); updateSetupUI(); } }, 200);
+const runInProgress = () => ['ready', 'flying', 'rollout'].includes(run.phase);
 
-function openSetup() {
+function updateSetupUI() {
+  const title = `진영님! ${PROGRAMS[choice.program]} 10분 남았어요!`;
+  $('title').textContent = '✈ ' + title;
+  document.title = title;
+  for (const s of document.querySelectorAll('.steps span')) s.classList.toggle('on', +s.dataset.step === step);
+  $('step1').style.display = step === 1 ? '' : 'none';
+  $('step2').style.display = step === 2 ? '' : 'none';
+
+  for (const t of modeTabs) t.classList.toggle('active', t.dataset.mode === choice.mode);
+  $('phonePane').style.display = choice.mode === 'phone' ? '' : 'none';
+  $('keyboardPane').style.display = choice.mode === 'keyboard' ? '' : 'none';
+  const ok = sources[choice.mode].ready;
+  $('nextBtn').disabled = !ok;
+  $('nextBtn').textContent = ok ? '다음: 코스 선택 →' : '폰을 먼저 연결하고 폰에서 "시작"을 누르세요';
+
+  for (const t of programTabs) t.classList.toggle('active', t.dataset.program === choice.program);
+  renderDestList();
+  const same = mode === choice.mode && run.destId === choice.dest && run.program === choice.program;
+  $('resumeBtn').style.display = runInProgress() && same ? '' : 'none';
+  $('startBtn').disabled = !ok || !choice.dest;
+  $('startBtn').textContent = runInProgress() ? '처음부터 다시 시작' : '비행 시작';
+}
+
+// 메뉴가 열려 있는 동안 연결 상태·지연 실시간 갱신. 2단계에서 폰이 끊기면 1단계로 돌아감
+setInterval(() => {
+  if (setup.classList.contains('hidden')) return;
+  renderPhonePane();
+  if (step === 2 && !sources[choice.mode].ready) step = 1;
+  updateSetupUI();
+}, 200);
+
+function openSetup(atStep = 1) {
   paused = true;
-  if (mode) selected = mode;
   keyboard.enabled = false;
+  if (mode) choice.mode = mode;
+  step = atStep === 2 && sources[choice.mode].ready ? 2 : 1;
+  $('result').classList.add('hidden');
   updateSetupUI();
   setup.classList.remove('hidden');
 }
 function closeSetup() {
   setup.classList.add('hidden');
   document.activeElement?.blur();   // 버튼에 포커스가 남으면 Space/Enter가 버튼을 눌러버림
-  keyboard.enabled = mode === 'keyboard';
+  keyboard.enabled = true;          // R(다시 시작)은 폰 모드에서도 받음. 조종은 mode가 keyboard일 때만 씀
   paused = false;
+  if (run.phase === 'landed' || run.phase === 'gameover') showResult();
 }
 
-for (const t of tabs) t.onclick = () => { selected = t.dataset.mode; updateSetupUI(); };
-startBtn.onclick = () => {
-  if (selected !== mode) {
-    mode = selected;
-    if (mode === 'keyboard') keyboard.throttle = 0;
-    restart();   // 조작 방식을 바꾸면 처음 위치에서
-  }
+for (const t of modeTabs) t.onclick = () => { choice.mode = t.dataset.mode; updateSetupUI(); };
+for (const t of programTabs) t.onclick = () => { choice.program = t.dataset.program; updateSetupUI(); };
+$('nextBtn').onclick = () => { step = 2; updateSetupUI(); };
+$('backBtn').onclick = () => { step = 1; updateSetupUI(); };
+$('resumeBtn').onclick = closeSetup;
+$('startBtn').onclick = () => {
+  mode = choice.mode;
+  if (mode === 'keyboard') keyboard.throttle = 0;
+  startRun(run, flight, choice.dest, choice.program);
+  view.setDestination(choice.dest);
+  view.snapCamera(flight);
   closeSetup();
 };
 addEventListener('keydown', e => {
   if (e.code !== 'Escape') return;
-  if (setup.classList.contains('hidden')) openSetup();
-  else if (!startBtn.disabled) startBtn.click();
+  if (setup.classList.contains('hidden')) openSetup(run.destId ? 2 : 1);
+  else if ($('resumeBtn').style.display !== 'none') closeSetup();
 });
 
 phone.start();

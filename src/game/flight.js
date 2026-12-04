@@ -1,4 +1,4 @@
-// 아케이드 비행 모델 (명세 5.3). 기존 시뮬레이션의 물리를 그대로 옮기고 수치는 gameplay.json으로 뺌
+// 아케이드 비행 모델 (명세 5.3). 물리만 담당하고, 착륙·충돌 판정은 run.js에서 한다
 // 좌표: 앞 = -Z, 위 = +Y, 오른쪽 = +X. 길이 [m], 속도 [m/s], 각도 [rad]
 import gameplay from '../../config/gameplay.json';
 
@@ -6,24 +6,23 @@ const F = gameplay.flight;
 const DEG = Math.PI / 180;
 
 export function createFlightState() {
-  const s = {
-    phase: 'ready',   // 'ready'(활주로 대기) | 'flying'(움직이는 중) | 'crashed'
-    pos: { x: 0, y: 0, z: 0 },
-    heading: 0,       // 진행 방향(요) [rad]. 0 = -Z
+  return {
+    frozen: true,     // true면 움직이지 않음 (대기 전·게임 오버·착륙 완료)
+    pos: { x: 0, y: F.planeGroundYM, z: 0 },
+    heading: 0,       // 진행 방향(요) [rad]. 0 = -Z, + = 왼쪽으로 돈 방향
     bank: 0,          // 기울기(롤) [rad]. + = 오른쪽
     pitch: 0,         // 기수 각도 [rad]. + = 위
-    speed: 0,         // [m/s]
+    speed: 0,         // 진행 속도 [m/s]
+    vy: 0,            // 수직 속도 [m/s]. + = 상승
     onGround: true,
   };
-  resetFlight(s);
-  return s;
 }
 
-export function resetFlight(s) {
-  s.phase = 'ready';
-  s.pos.x = 0; s.pos.y = F.planeGroundYM; s.pos.z = 0;
-  s.heading = 0; s.bank = 0; s.pitch = 0; s.speed = 0;
+export function placeFlight(s, x, z, heading) {
+  s.pos.x = x; s.pos.y = F.planeGroundYM; s.pos.z = z;
+  s.heading = heading; s.bank = 0; s.pitch = 0; s.speed = 0; s.vy = 0;
   s.onGround = true;
+  s.frozen = false;
 }
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -32,25 +31,17 @@ const approach = (cur, target, rate, dt) => cur + (target - cur) * Math.min(1, r
 
 /**
  * 한 프레임 진행. input: { roll, pitch, throttle }, dt [s]
- * 반환: 이번 프레임에 일어난 일 ('start' | 'crash' | null)
+ * 반환: 이번 프레임의 사건 — null | { type: 'touchdown', sinkMps, pitch, bank } | { type: 'liftoff' }
  */
 export function stepFlight(s, input, dt) {
-  if (s.phase === 'crashed') return null;
-  let event = null;
+  if (s.frozen) return null;
 
   // 속도: 스로틀이 정하는 목표 속도를 천천히 따라감 (관성)
-  const targetSpeed = clamp(input.throttle, 0, 1) * F.maxSpeedMps;
-  s.speed = approach(s.speed, targetSpeed, F.accelerationPerS, dt);
+  const throttle = clamp(input.throttle, 0, 1);
+  s.speed = approach(s.speed, throttle * F.maxSpeedMps, F.accelerationPerS, dt);
   // 접지 상태에서 스로틀 0이면 자동 브레이크
-  if (s.onGround && input.throttle <= 0) s.speed = Math.max(0, s.speed - F.autoBrakeMps2 * dt);
-  if (s.speed < 0.01 && targetSpeed === 0) s.speed = 0;
-
-  // 대기 → 움직이기 시작한 순간 (2단계에서 타이머 시작 지점)
-  if (s.phase === 'ready') {
-    if (s.speed <= 0) return null;
-    s.phase = 'flying';
-    event = 'start';
-  }
+  if (s.onGround && throttle <= 0) s.speed = Math.max(0, s.speed - F.autoBrakeMps2 * dt);
+  if (throttle <= 0 && s.speed < 0.05) s.speed = 0;
 
   const canFly = s.speed >= F.takeoffSpeedMps;
 
@@ -69,6 +60,7 @@ export function stepFlight(s, input, dt) {
   }
 
   // 이동: 기수 방향 단위벡터 × 속도 × 시간
+  const prevY = s.pos.y;
   const cp = Math.cos(s.pitch);
   s.pos.x += -Math.sin(s.heading) * cp * s.speed * dt;
   s.pos.y +=  Math.sin(s.pitch)        * s.speed * dt;
@@ -76,17 +68,18 @@ export function stepFlight(s, input, dt) {
 
   // 실속: 이륙 속도보다 느리면 가라앉음
   if (!s.onGround && !canFly) s.pos.y -= (F.takeoffSpeedMps - s.speed) * F.sinkPerMissingSpeed * dt;
+  s.vy = dt > 0 ? (s.pos.y - prevY) / dt : 0;
 
-  // 땅과의 접촉 (활주로 밖 판정·착륙 판정은 2~3단계에서)
+  // 땅과의 접촉
+  let event = null;
   if (s.pos.y <= F.planeGroundYM) {
-    if (!s.onGround) {
-      const tooSteep = s.pitch < -F.crashPitchDeg * DEG || Math.abs(s.bank) > F.crashBankDeg * DEG;
-      if (tooSteep) { s.phase = 'crashed'; s.speed = 0; event = 'crash'; }
-    }
+    if (!s.onGround) event = { type: 'touchdown', sinkMps: -s.vy, pitch: s.pitch, bank: s.bank };  // 땅에 눌리기 전 자세
     s.pos.y = F.planeGroundYM;
+    s.vy = 0;
     s.onGround = true;
     s.pitch = Math.max(0, s.pitch);
   } else if (s.pos.y > F.planeGroundYM + 0.3) {
+    if (s.onGround) event = { type: 'liftoff' };
     s.onGround = false;
   }
   return event;

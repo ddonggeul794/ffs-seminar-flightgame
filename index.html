@@ -9,51 +9,89 @@
 <body>
 
 <div id="hud"></div>
+<div id="topCenter">
+  <div id="timer">0:00.00</div>
+  <div id="destLine"><span id="arrow">▲</span> <span id="destText"></span></div>
+</div>
 <div id="message"></div>
 <div id="toast"></div>
-<div id="helpHint"><kbd>Esc</kbd> 플레이 방법</div>
+<div id="helpHint"><kbd>Esc</kbd> 메뉴 · <kbd>R</kbd> 다시 시작</div>
 <!-- 폰 연결이 끊겼을 때 화면 구석에 뜨는 재접속 QR -->
 <div id="phoneBox"><img alt=""><div>폰으로 찍어서 다시 접속</div><div class="code"></div></div>
 
-<!-- 플레이 방법 선택 (명세 4장: 이걸 마쳐야 다음으로 넘어감) -->
+<!-- 시작 메뉴 (명세 4장): 1) 플레이 방법 → 2) 코스 선택. 1을 마쳐야 2가 열림 -->
 <div id="setup">
   <div class="panel">
-    <h1>✈ 진영님! 10분 남았어요!</h1>
-    <div class="dim">플레이 방법을 고르세요. 연결을 마쳐야 비행을 시작할 수 있어요.</div>
+    <h1 id="title">✈ 진영님! 10분 남았어요!</h1>
+    <div class="steps"><span data-step="1">① 플레이 방법</span><span data-step="2">② 코스 선택</span></div>
 
-    <div class="tabs">
-      <button data-mode="phone" class="active">📱 폰 연결</button>
-      <button data-mode="keyboard">⌨ 키보드로 플레이</button>
-    </div>
+    <section id="step1">
+      <div class="tabs" id="modeTabs">
+        <button data-mode="phone" class="active">📱 폰 연결</button>
+        <button data-mode="keyboard">⌨ 키보드로 플레이</button>
+      </div>
 
-    <div id="phonePane">
-      <div class="connect">
-        <img id="qrImg" alt="QR코드">
-        <div>
-          <div>폰 카메라로 QR을 찍으세요. 또는 폰에서 아래 주소를 열고 코드 입력:</div>
-          <div class="code" id="roomCode">-----</div>
-          <div class="url" id="phoneUrl"></div>
-          <div id="phoneStatus" class="status">연결 준비 중...</div>
+      <div id="phonePane">
+        <div class="connect">
+          <img id="qrImg" alt="QR코드">
+          <div>
+            <div>폰 카메라로 QR을 찍으세요. 또는 폰에서 아래 주소를 열고 코드 입력:</div>
+            <div class="code" id="roomCode">-----</div>
+            <div class="url" id="phoneUrl"></div>
+            <div id="phoneStatus" class="status">연결 준비 중...</div>
+          </div>
+        </div>
+        <table>
+          <tr><td>폰 좌우로 기울이기</td><td>롤 → 기울인 쪽으로 선회</td></tr>
+          <tr><td>화면 윗부분 당기기 / 밀기</td><td>상승 / 하강</td></tr>
+          <tr><td>왼쪽 세로 슬라이더</td><td>스로틀(엔진 출력). 올리면 출발, 0이면 브레이크</td></tr>
+          <tr><td>영점 맞추기</td><td>지금 쥔 자세를 수평 기준으로</td></tr>
+          <tr><td>다시 시작</td><td>같은 코스를 처음부터</td></tr>
+        </table>
+        <div class="note">
+          폰과 PC가 같은 와이파이일 필요는 없어요. 연결이 안 되면 PC를 폰 핫스팟에 연결해 보세요.<br>
+          0.5초 이상 폰 신호가 없으면 조종이 중립(수평)으로 돌아가고 "연결 끊김"이 표시됩니다. 다시 붙으면 자동 복구돼요.
         </div>
       </div>
-      <table>
-        <tr><td>폰 좌우로 기울이기</td><td>롤 → 기울인 쪽으로 선회</td></tr>
-        <tr><td>화면 윗부분 당기기 / 밀기</td><td>상승 / 하강</td></tr>
-        <tr><td>왼쪽 세로 슬라이더</td><td>스로틀(엔진 출력). 올리면 출발</td></tr>
-        <tr><td>영점 맞추기</td><td>지금 쥔 자세를 수평 기준으로</td></tr>
-        <tr><td>다시 시작</td><td>활주로 처음 위치로</td></tr>
-      </table>
-      <div class="note">
-        폰과 PC가 같은 와이파이일 필요는 없어요. 연결이 안 되면 PC를 폰 핫스팟에 연결해 보세요.<br>
-        0.5초 이상 폰 신호가 없으면 조종이 중립(수평)으로 돌아가고 "연결 끊김"이 표시됩니다. 다시 붙으면 자동 복구돼요.
+
+      <div id="keyboardPane" style="display:none">
+        <table id="keyTable"></table>
       </div>
-    </div>
 
-    <div id="keyboardPane" style="display:none">
-      <table id="keyTable"></table>
-    </div>
+      <button id="nextBtn" class="btn wide">다음: 코스 선택</button>
+    </section>
 
-    <button id="startBtn" class="btn">비행 시작</button>
+    <section id="step2" style="display:none">
+      <h2>프로그램</h2>
+      <div class="tabs" id="programTabs">
+        <button data-program="worship">예배</button>
+        <button data-program="seminar">세미나</button>
+        <button data-program="milk">밀크</button>
+      </div>
+      <h2>목적지 <span class="dim">(출발은 항상 서울)</span></h2>
+      <div id="destList"></div>
+      <div class="note">
+        스로틀을 올려 움직이는 순간 기록이 시작되고, <b>목적지 활주로 위에서 완전히 멈추면</b> 끝나요.
+        활주로 밖 땅에 닿거나, 너무 세게·빠르게·기울어진 채 내려앉으면 게임 오버. 메뉴를 열어도 시간은 계속 흘러요.
+      </div>
+      <div class="row">
+        <button id="backBtn" class="btn secondary">← 플레이 방법</button>
+        <button id="resumeBtn" class="btn secondary">계속 비행</button>
+        <button id="startBtn" class="btn go">비행 시작</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- 결과 / 게임 오버 -->
+<div id="result" class="hidden">
+  <div class="panel center">
+    <h1 id="resultTitle"></h1>
+    <div id="resultBody"></div>
+    <div class="row">
+      <button id="menuBtn" class="btn secondary">코스 선택 (Esc)</button>
+      <button id="retryBtn" class="btn go">다시 도전 (R)</button>
+    </div>
   </div>
 </div>
 

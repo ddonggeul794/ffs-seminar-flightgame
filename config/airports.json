@@ -1,0 +1,18 @@
+{
+  "_설명": "출발지(서울)와 목적지 9곳. 좌표는 서울=원점, 북=-Z, 동=+X [m]. x/z가 없으면 bearingDeg(나침반 방향, 북=0 시계방향)와 목표 시간으로 계산: 거리 = world.cruiseSpeedMps × (targetTimeSec − world.takeoffLandingAllowanceSec). runwayHeading도 나침반 방향 [°]. 길이·폭 [m]",
+  "origin": {
+    "id": "seoul", "name": "서울", "region": "국내",
+    "x": 0, "z": 0, "runwayHeading": 0, "runwayLength": 600, "runwayWidth": 30
+  },
+  "destinations": [
+    { "id": "incheon",   "name": "인천",   "region": "국내", "bearingDeg": 270,   "targetTimeSec": 120,  "runwayHeading": 285, "runwayLength": 700, "runwayWidth": 40 },
+    { "id": "daejeon",   "name": "대전",   "region": "국내", "bearingDeg": 180,   "targetTimeSec": 180,  "runwayHeading": 170, "runwayLength": 700, "runwayWidth": 40 },
+    { "id": "gwangju",   "name": "광주",   "region": "국내", "bearingDeg": 202.5, "targetTimeSec": 240,  "runwayHeading": 220, "runwayLength": 700, "runwayWidth": 40 },
+    { "id": "busan",     "name": "부산",   "region": "국내", "bearingDeg": 135,   "targetTimeSec": 270,  "runwayHeading": 150, "runwayLength": 700, "runwayWidth": 40 },
+    { "id": "jeju",      "name": "제주",   "region": "국내", "bearingDeg": 190,   "targetTimeSec": 300,  "runwayHeading": 200, "runwayLength": 700, "runwayWidth": 40 },
+    { "id": "tokyo",     "name": "도쿄",   "region": "일본", "bearingDeg": 90,    "targetTimeSec": 600,  "runwayHeading": 80,  "runwayLength": 800, "runwayWidth": 45 },
+    { "id": "vancouver", "name": "밴쿠버", "region": "북미", "bearingDeg": 67.5,  "targetTimeSec": 840,  "runwayHeading": 80,  "runwayLength": 800, "runwayWidth": 45 },
+    { "id": "la",        "name": "LA",     "region": "북미", "bearingDeg": 82,    "targetTimeSec": 900,  "runwayHeading": 70,  "runwayLength": 800, "runwayWidth": 45 },
+    { "id": "dallas",    "name": "댈러스", "region": "북미", "bearingDeg": 112.5, "targetTimeSec": 960,  "runwayHeading": 130, "runwayLength": 800, "runwayWidth": 45 }
+  ]
+}
