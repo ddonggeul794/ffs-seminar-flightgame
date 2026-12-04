@@ -62,3 +62,19 @@ export function angleDiffDeg(a, b) {
   const d = Math.abs(((a - b) % 360 + 540) % 360 - 180);
   return d;
 }
+
+/**
+ * 착륙 진입 정보: 서울에서 오는 방향에 맞는 활주로 끝을 고름 (양방향 착륙 허용)
+ * 반환: landDir = 착륙하며 굴러갈 방향 단위벡터, threshold = 접지 시작점, compass = 착륙 방향 [°]
+ */
+export function approachInfo(a) {
+  const toDest = { x: a.x - origin.x, z: a.z - origin.z };
+  const sign = toDest.x * a.dir.x + toDest.z * a.dir.z >= 0 ? 1 : -1;
+  const landDir = { x: a.dir.x * sign, z: a.dir.z * sign };
+  const back = a.runwayLength / 2;
+  return {
+    landDir,
+    threshold: { x: a.x - landDir.x * back, z: a.z - landDir.z * back },
+    compass: (a.runwayHeading + (sign > 0 ? 0 : 180)) % 360,
+  };
+}

@@ -2,6 +2,7 @@
 import { stepFlight, placeFlight } from './flight.js';
 import { runwayAt, startPose, headingToCompass, angleDiffDeg, airportById } from './world.js';
 import { getWorldBuildings } from './city.js';
+import { landAt } from './terrain.js';
 import { hitBuilding } from './collision.js';
 import gameplay from '../../config/gameplay.json';
 
@@ -42,12 +43,14 @@ export function stepRun(run, flight, input, dt, now) {
     result = 'start';
   }
 
-  // 건물 충돌: 한 번이면 즉시 게임 오버
-  if (hitBuilding(flight, getWorldBuildings())) return crash(run, flight, now, '건물에 부딪혔어요');
+  // 건물·산 충돌: 한 번이면 즉시 게임 오버
+  const hit = hitBuilding(flight, getWorldBuildings());
+  if (hit) return crash(run, flight, now, hit.type === 'cone' ? '산에 부딪혔어요' : '건물에 부딪혔어요');
 
   if (ev?.type === 'touchdown') {
     const rw = runwayAt(flight.pos.x, flight.pos.z);
-    const fail = rw ? judgeTouchdown(flight, ev, rw) : '활주로 밖 지면에 닿았어요';
+    const fail = rw ? judgeTouchdown(flight, ev, rw)
+      : landAt(flight.pos.x, flight.pos.z) ? '활주로 밖 지면에 닿았어요' : '바다에 빠졌어요';
     run.touchdown = { runway: rw?.id ?? null, sinkMps: ev.sinkMps, speedMps: flight.speed };
     if (fail) return crash(run, flight, now, fail);
     // 목적지 활주로만 착륙으로 인정. 다른 활주로는 그냥 굴러가는 것 (다시 이륙 가능)

@@ -1,12 +1,17 @@
-// 3D 장면: 땅, 활주로, 임시 건물·구름, 비행기, 카메라 (기존 시뮬레이션에서 옮김)
+// 3D 장면: 땅·바다, 활주로, 청크 단위 건물·산, 구름, 비행기, 착륙 유도 게이트, 카메라
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import gameplay from '../../config/gameplay.json';
-import { activeAirports, airportById, compassToHeading } from './world.js';
-import { getWorldBuildings } from './city.js';
+import { activeAirports, airportById, compassToHeading, approachInfo } from './world.js';
+import { getChunk, chunkOf, pruneChunks } from './city.js';
+import { landAt } from './terrain.js';
+import { hashSeed } from './rng.js';
 
 const C = gameplay.camera;
 const W = gameplay.world;
-const GROUND_SIZE_M = 20000, GRID_CELL_M = 100;
+const G = gameplay.guide;
+const GROUND_SIZE_M = 2 * W.viewFarM, GROUND_CELL_M = 100;
+const LAND = new THREE.Color(0x6aa84f), SEA = new THREE.Color(0x2f6fa8);
 
 export function createScene(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -30,36 +35,84 @@ export function createScene(container) {
   sun.position.set(200, 400, 100);
   scene.add(sun);
 
-  // 땅 + 격자 (속도감·높이감용). 넓은 판을 비행기 주변으로 옮겨 다니며 씀 (격자 한 칸 단위로 옮겨 선이 미끄러지지 않게)
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE_M, GROUND_SIZE_M), new THREE.MeshLambertMaterial({ color: 0x6aa84f }));
-  ground.rotation.x = -Math.PI / 2;
+  // 땅·바다: 비행기를 따라다니는 넓은 판. 칸(100 m)을 넘어갈 때마다 꼭짓점 색을 지도(landAt)로 다시 칠함
+  const groundGeo = new THREE.PlaneGeometry(GROUND_SIZE_M, GROUND_SIZE_M, GROUND_SIZE_M / GROUND_CELL_M, GROUND_SIZE_M / GROUND_CELL_M);
+  groundGeo.rotateX(-Math.PI / 2);
+  groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(groundGeo.attributes.position.count * 3), 3));
+  const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ vertexColors: true }));
   scene.add(ground);
-  const grid = new THREE.GridHelper(GROUND_SIZE_M, GROUND_SIZE_M / GRID_CELL_M, 0x4e8a3a, 0x4e8a3a);
-  grid.position.y = 0.05;
-  scene.add(grid);
+  let groundKey = '';
+  const tmpColor = new THREE.Color();
+  function paintGround(gx, gz) {
+    const pos = groundGeo.attributes.position, col = groundGeo.attributes.color;
+    for (let i = 0; i < pos.count; i++) {
+      const x = gx + pos.getX(i), z = gz + pos.getZ(i);
+      // 칸마다 밝기를 조금씩 달리해 속도감·높이감 (세계 좌표 기준이라 움직여도 무늬가 고정)
+      const n = (hashSeed(Math.round(x), Math.round(z)) % 1000) / 1000;
+      tmpColor.copy(landAt(x, z) ? LAND : SEA).multiplyScalar(0.9 + 0.2 * n);
+      col.setXYZ(i, tmpColor.r, tmpColor.g, tmpColor.b);
+    }
+    col.needsUpdate = true;
+  }
 
   // 활주로 (서울 + 열린 목적지)
   for (const a of activeAirports()) scene.add(makeRunway(a));
 
-  // 도시 건물 (공항 주변, 시드 기반 결정적 생성). 한 덩어리 메시로 합쳐 그리기 부담을 줄임
-  scene.add(makeCityMesh(getWorldBuildings().buildings));
+  // 청크: 비행기 주변만 메시를 만들고 멀어지면 해제. 한 프레임에 chunkBuildPerFrame개까지만 만들어 끊김 방지
+  const windowTex = makeWindowTexture();
+  const buildingMat = new THREE.MeshLambertMaterial({ map: windowTex, vertexColors: true });
+  const mountainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const chunkMeshes = new Map();
+  const loadR = Math.ceil(W.chunkLoadRadiusM / W.chunkSizeM);
+  function updateChunks(x, z) {
+    const pcx = chunkOf(x), pcz = chunkOf(z);
+    for (const [key, g] of chunkMeshes) {
+      const [cx, cz] = key.split(',').map(Number);
+      if (Math.abs(cx - pcx) > loadR + 1 || Math.abs(cz - pcz) > loadR + 1) {
+        scene.remove(g);
+        g.traverse(o => o.geometry?.dispose());
+        chunkMeshes.delete(key);
+      }
+    }
+    const want = [];
+    for (let i = -loadR; i <= loadR; i++) for (let j = -loadR; j <= loadR; j++) {
+      if (i * i + j * j > loadR * loadR) continue;
+      const key = (pcx + i) + ',' + (pcz + j);
+      if (!chunkMeshes.has(key)) want.push([i * i + j * j, pcx + i, pcz + j, key]);
+    }
+    want.sort((a, b) => a[0] - b[0]);   // 가까운 청크부터
+    for (const [, cx, cz, key] of want.slice(0, W.chunkBuildPerFrame)) {
+      const g = makeChunkGroup(getChunk(cx, cz), buildingMat, mountainMat);
+      scene.add(g);
+      chunkMeshes.set(key, g);
+    }
+  }
 
-  // 구름 (장식, 충돌 없음)
+  // 구름 (장식): 비행기 주변 8 km 상자 안에서 감아 돌림 → 어디로 날아가도 항상 구름이 있음
   let seed = 7;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const CLOUD_BOX = 8000;
   const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+  const clouds = [];
   for (let i = 0; i < 120; i++) {
     const c = new THREE.Mesh(new THREE.SphereGeometry(15 + rand() * 25, 10, 8), cloudMat);
     c.scale.y = 0.4;
-    c.position.set((rand() - 0.5) * 8000, 120 + rand() * 150, (rand() - 0.5) * 8000);
+    c.userData.base = { x: rand() * CLOUD_BOX, y: 150 + rand() * 250, z: rand() * CLOUD_BOX };
     scene.add(c);
+    clouds.push(c);
   }
+  const wrap = (v, center) => center + ((((v - center) % CLOUD_BOX) + CLOUD_BOX * 1.5) % CLOUD_BOX) - CLOUD_BOX / 2;
 
   // 목적지 표지 기둥: 안개를 무시해서 멀리서도 보임
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 400, 16, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.45, fog: false, side: THREE.DoubleSide, depthWrite: false }));
   beacon.visible = false;
   scene.add(beacon);
+
+  // 착륙 유도 게이트: 목적지 활주로 끝에서 바깥으로, 활공각을 따라 점점 높아지는 사각 틀
+  const gates = new THREE.Group();
+  scene.add(gates);
+  const gateMat = new THREE.MeshBasicMaterial({ color: 0x7ff0ff, transparent: true, opacity: 0.55, depthWrite: false });
 
   // 비행기: 단순 도형 조합. 앞 = -Z
   const plane = new THREE.Group();
@@ -99,12 +152,31 @@ export function createScene(container) {
     setDestination(id) {
       const a = id && airportById(id);
       beacon.visible = !!a;
-      if (a) beacon.position.set(a.x, 200, a.z);
+      gates.clear();
+      if (!a) return;
+      beacon.position.set(a.x, 200, a.z);
+      const ap = approachInfo(a);
+      const slope = Math.tan(G.glideSlopeDeg * Math.PI / 180);
+      for (let k = 1; k <= G.gateCount; k++) {
+        const d = k * G.gateSpacingM;
+        // 활공 경로가 틀 가운데를 지나게. 활주로 가까이는 땅에 묻히지 않게 아래 변을 1 m에서 자름
+        const pathY = d * slope;
+        const bottom = Math.max(1, pathY - G.gateHeightM / 2), top = Math.max(bottom + 20, pathY + G.gateHeightM / 2);
+        const g = makeGate(G.gateWidthM, top - bottom, gateMat);
+        g.position.set(ap.threshold.x - ap.landDir.x * d, bottom, ap.threshold.z - ap.landDir.z * d);
+        g.rotation.y = compassToHeading(ap.compass);
+        gates.add(g);
+      }
+      gates.userData.center = { x: a.x, z: a.z };
     },
     render(s, dt, followCamera) {
-      const gx = Math.round(s.pos.x / GRID_CELL_M) * GRID_CELL_M, gz = Math.round(s.pos.z / GRID_CELL_M) * GRID_CELL_M;
+      const gx = Math.round(s.pos.x / GROUND_CELL_M) * GROUND_CELL_M, gz = Math.round(s.pos.z / GROUND_CELL_M) * GROUND_CELL_M;
       ground.position.set(gx, 0, gz);
-      grid.position.set(gx, 0.05, gz);
+      if (gx + ',' + gz !== groundKey) { groundKey = gx + ',' + gz; paintGround(gx, gz); pruneChunks(s.pos.x, s.pos.z); }
+      updateChunks(s.pos.x, s.pos.z);
+      for (const c of clouds) c.position.set(wrap(c.userData.base.x, s.pos.x), c.userData.base.y, wrap(c.userData.base.z, s.pos.z));
+      const gc = gates.userData.center;
+      gates.visible = !!gc && Math.hypot(s.pos.x - gc.x, s.pos.z - gc.z) < G.showWithinM;
       plane.position.set(s.pos.x, s.pos.y, s.pos.z);
       plane.rotation.set(s.pitch, s.heading, -s.bank);
       prop.rotation.z += s.speed * dt * 2;
@@ -158,8 +230,18 @@ function makeWindowTexture() {
 
 const WINDOW_W_M = 4, FLOOR_H_M = 3.5;   // 창문 한 칸 크기 [m]
 
+// 청크 하나의 메시: 건물(창문 텍스처, 한 덩어리) + 산(원뿔, 한 덩어리)
+function makeChunkGroup(obstacles, buildingMat, mountainMat) {
+  const g = new THREE.Group();
+  const boxes = obstacles.filter(o => o.type === 'box');
+  const cones = obstacles.filter(o => o.type === 'cone');
+  if (boxes.length) g.add(new THREE.Mesh(makeBuildingGeometry(boxes), buildingMat));
+  if (cones.length) g.add(new THREE.Mesh(mergeGeometries(cones.map(makeMountainGeometry)), mountainMat));
+  return g;
+}
+
 // 건물 상자들을 하나의 지오메트리로: 옆면 4개 + 지붕. 옆면 UV는 실제 크기 / 창문 크기 → 창문이 늘어나지 않음
-function makeCityMesh(buildings) {
+function makeBuildingGeometry(buildings) {
   const pos = [], uv = [], col = [], idx = [];
   const color = new THREE.Color();
   const quad = (p, u, c) => {
@@ -186,7 +268,34 @@ function makeCityMesh(buildings) {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: makeWindowTexture(), vertexColors: true }));
+  return geo;
+}
+
+// 산 하나: 로우폴리 원뿔. 아래는 초록, 위로 갈수록 갈색, 높은 산은 꼭대기에 눈
+function makeMountainGeometry(m) {
+  const geo = new THREE.ConeGeometry(m.r, m.h, 9, 3).toNonIndexed();
+  geo.rotateY(m.seed * Math.PI * 2);
+  geo.translate(m.x, m.h / 2, m.z);
+  const pos = geo.attributes.position, col = [];
+  const green = new THREE.Color(0x4f7d3a), brown = new THREE.Color(0x7a6a4f), snow = new THREE.Color(0xf2f4f7), c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const t = pos.getY(i) / m.h;
+    c.copy(green).lerp(brown, Math.min(1, t * 1.4));
+    if (m.h > 220 && t > 0.75) c.copy(snow);
+    col.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.deleteAttribute('uv');
+  return geo;
+}
+
+// 착륙 유도 게이트 하나: 가운데가 빈 사각 틀 (아래 변이 y=0)
+function makeGate(w, h, mat) {
+  const g = new THREE.Group();
+  const t = 1.5;   // 틀 두께 [m]
+  const bar = (bw, bh, x, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, t), mat); m.position.set(x, y, 0); g.add(m); };
+  bar(w, t, 0, 0); bar(w, t, 0, h); bar(t, h, -w / 2, h / 2); bar(t, h, w / 2, h / 2);
+  return g;
 }
 
 function makeExplosion() {

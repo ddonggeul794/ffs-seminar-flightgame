@@ -6,6 +6,7 @@ import { createRun, startRun, stepRun, elapsedMs, destinationOf } from './game/r
 import { destinations, isOpen, headingToCompass } from './game/world.js';
 import { getWorldBuildings } from './game/city.js';
 import { nearestBuilding } from './game/collision.js';
+import { createRadar } from './ui/radar.js';
 import { KeyboardInput } from './input/KeyboardInput.js';
 import { PhoneInput } from './input/PhoneInput.js';
 import gameplay from '../config/gameplay.json';
@@ -122,20 +123,27 @@ phone.onChange = () => { lastPhase = null; renderPhonePane(); updateSetupUI(); }
 // HUD
 // ---------------------------------------------------------------------
 const hud = $('hud'), message = $('message'), phoneBox = $('phoneBox');
+const radar = createRadar($('radar'));
+let radarFrame = 0, lastStallBuzz = 0;
 
 function drawHUD(input, now) {
   const active = !!(input && run.destId);
-  hud.style.display = $('topCenter').style.display = active ? '' : 'none';
+  hud.style.display = $('topCenter').style.display = $('radar').style.display = active ? '' : 'none';
   if (!active) { message.textContent = ''; phoneBox.style.display = 'none'; return; }
 
   const dest = destinationOf(run);
   const dx = dest.x - flight.pos.x, dz = dest.z - flight.pos.z;
   const dist = Math.hypot(dx, dz);
-  // 목적지 방향 화살표: 진행 방향 기준 상대 각도 (위 = 정면)
+  // 목적지 방향을 말로: 진행 방향 기준 상대 각도 (-180~180, + = 오른쪽)
   const bearing = Math.atan2(dx, -dz) * 180 / Math.PI;
-  $('arrow').style.transform = `rotate(${bearing - headingToCompass(flight.heading)}deg)`;
+  const rel = ((bearing - headingToCompass(flight.heading)) % 360 + 540) % 360 - 180;
+  const turn = Math.abs(rel) < 8 ? '▲ 정면'
+    : Math.abs(rel) > 150 ? '▼ 뒤쪽 — 돌아가세요'
+    : rel < 0 ? `◀ 왼쪽으로 ${Math.round(-rel)}°` : `오른쪽으로 ${Math.round(rel)}° ▶`;
   const eta = flight.speed > 1 ? fmtTime(dist / flight.speed * 1000, false) : '--:--';
-  $('destText').textContent = `${dest.name} ${(dist / 1000).toFixed(1)} km · 도착까지 ${eta}`;
+  $('destText').textContent = `${dest.name} ${(dist / 1000).toFixed(1)} km · 도착까지 ${eta} ·`;
+  $('turnText').textContent = turn;
+  if (radarFrame++ % 2 === 0) radar.draw(flight, dest, getWorldBuildings().within(flight.pos.x, flight.pos.z, gameplay.radar.rangeM));
   $('timer').textContent = fmtTime(elapsedMs(run, now));
 
   const phoneLost = mode === 'phone' && !phone.ready;
@@ -169,9 +177,15 @@ function drawHUD(input, now) {
       // 건물 근접 경고: 지붕보다 낮게 가까이 붙으면
       const nb = !flight.onGround && nearestBuilding(flight, getWorldBuildings());
       if (nb && nb.distM < 60 && flight.pos.y < nb.building.h + 5) msg = '⚠ 건물 주의!';
+      // 실속 직전 경고 + 폰 약진동 (1초마다)
+      if (!flight.onGround && flight.speed < F.takeoffSpeedMps + F.stallWarnMarginMps) {
+        msg = 'STALL ⚠ 속도를 올리세요';
+        if (now - lastStallBuzz > 1000) { lastStallBuzz = now; sources[mode].notify({ t: 'vibrate', pattern: [40] }); }
+      }
     }
   }
   message.textContent = msg;
+  message.classList.toggle('warn', msg.startsWith('STALL') || msg.startsWith('⚠'));
   phoneBox.style.display = phoneLost && !paused ? 'block' : 'none';
 }
 

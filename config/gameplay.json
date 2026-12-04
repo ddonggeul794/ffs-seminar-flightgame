@@ -12,21 +12,50 @@
     "sinkPerMissingSpeed": 0.6,
     "groundSteerDegPerS": 25,
     "autoBrakeMps2": 6,
-    "planeGroundYM": 1
+    "planeGroundYM": 1,
+    "stallWarnMarginMps": 4
   },
   "world": {
     "_설명": "목적지 거리 계산과 화면 거리",
     "cruiseSpeedMps": 55,
     "takeoffLandingAllowanceSec": 60,
     "openDestinations": [
-      "incheon"
+      "incheon",
+      "daejeon",
+      "gwangju",
+      "busan",
+      "jeju",
+      "tokyo",
+      "vancouver",
+      "la",
+      "dallas"
     ],
     "startOffsetM": 30,
     "fogNearM": 400,
     "fogFarM": 3500,
     "viewFarM": 6000,
     "seed": 20261204,
-    "chunkSizeM": 250
+    "chunkSizeM": 500,
+    "chunkLoadRadiusM": 4000,
+    "chunkBuildPerFrame": 4
+  },
+  "terrain": {
+    "_설명": "이동 구간 지형 (명세 5.2). 육지는 공항 주변 원 + 한반도·일본·북미 모양. 해안선은 sin 물결로 흔듦",
+    "airportLandRadiusM": 1800,
+    "koreaMarginM": 3000,
+    "jejuIslandRadiusM": 1900,
+    "koreaSouthCoastMarginM": 700,
+    "japanHalfWidthM": 5000,
+    "japanHalfLengthM": 16000,
+    "naCoastMarginM": 3000,
+    "coastWobbleM": 350,
+    "mountainChancePerChunk": 0.18,
+    "mountainMinRadiusM": 180,
+    "mountainMaxRadiusM": 450,
+    "mountainMinHeightM": 90,
+    "mountainMaxHeightM": 320,
+    "mountainAirportClearM": 2300,
+    "sparseHouseChance": 0.025
   },
   "city": {
     "_설명": "공항 주변 도시 구역 (명세 5.2). 활주로 옆(sideClearM)과 양 끝 진입로(corridor*)는 비우고, 그 밖은 멀어질수록 높이 제한이 커짐: 제한 = heightCapBaseM + heightCapSlope × 거리",
@@ -78,12 +107,27 @@
   "landing": {
     "_설명": "접지 순간 판정 (명세 5.5). 처음엔 널널하게. 다른 활주로 접지는 같은 기준으로 추락만 판정(성공 아님)",
     "maxSinkMps": 6,
-    "minPitchDeg": -4,
-    "maxPitchDeg": 18,
-    "maxBankDeg": 15,
-    "maxHeadingDiffDeg": 25,
-    "maxSpeedMps": 45,
+    "minPitchDeg": -8,
+    "maxPitchDeg": 22,
+    "maxBankDeg": 22,
+    "maxHeadingDiffDeg": 35,
+    "maxSpeedMps": 55,
     "allowBothDirections": true
+  },
+  "guide": {
+    "_설명": "착륙 유도 게이트 (명세 5.7, 단순화한 ILS). 활주로 끝에서 바깥으로 gateSpacingM 간격, 활공각 glideSlopeDeg",
+    "gateCount": 14,
+    "gateSpacingM": 250,
+    "glideSlopeDeg": 3.2,
+    "gateWidthM": 70,
+    "gateHeightM": 45,
+    "showWithinM": 7000
+  },
+  "radar": {
+    "_설명": "원형 레이더 (진행 방향이 위)",
+    "rangeM": 4000,
+    "sizePx": 240,
+    "tallBuildingM": 50
   },
   "keyboard": {
     "_설명": "키 이름은 KeyboardEvent.code. 스로틀 내림에 Ctrl은 쓰지 않음 (Ctrl+W가 탭을 닫아버림)",

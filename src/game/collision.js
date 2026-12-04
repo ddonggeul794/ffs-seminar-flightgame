@@ -28,13 +28,24 @@ function sphereHitsBox(c, rad, b) {
   return dx * dx + dy * dy + dz * dz < rad * rad;
 }
 
-/** 부딪힌 건물 (없으면 null). 비행기 청크 + 인접 청크 건물만 검사 */
+/** 구와 원뿔(산): 구 중심 아래 산 표면 높이보다 구 바닥이 낮으면 닿음 (근사) */
+function sphereHitsCone(c, rad, m) {
+  const d = Math.hypot(c.x - m.x, c.z - m.z);
+  if (d > m.r + rad) return false;
+  const surface = m.h * Math.max(0, 1 - Math.max(0, d - rad) / m.r);
+  return c.y - rad < surface;
+}
+
+/** 부딪힌 장애물 (없으면 null). 비행기 청크 + 인접 청크만 검사 */
 export function hitBuilding(f, index) {
   const near = index.near(f.pos.x, f.pos.z);
-  if (!near.size) return null;
+  if (!near.length) return null;
   const spheres = SPHERES.map(([x, y, z, r]) => ({ c: toWorld(f, [x, y, z]), r }));
-  for (const b of near) {
-    for (const s of spheres) if (sphereHitsBox(s.c, s.r, b)) return b;
+  for (const o of near) {
+    if (f.pos.y > (o.h + 15)) continue;   // 지붕·산꼭대기보다 충분히 높으면 건너뜀
+    for (const s of spheres) {
+      if (o.type === 'cone' ? sphereHitsCone(s.c, s.r, o) : sphereHitsBox(s.c, s.r, o)) return o;
+    }
   }
   return null;
 }
@@ -43,7 +54,7 @@ export function hitBuilding(f, index) {
 export function nearestBuilding(f, index) {
   let best = null, bestD = Infinity;
   for (const b of index.near(f.pos.x, f.pos.z)) {
-    if (f.pos.y > b.h + 30) continue;
+    if (b.type !== 'box' || f.pos.y > b.h + 30) continue;
     const dx = Math.max(b.minX - f.pos.x, 0, f.pos.x - b.maxX);
     const dz = Math.max(b.minZ - f.pos.z, 0, f.pos.z - b.maxZ);
     const d = Math.hypot(dx, dz);
