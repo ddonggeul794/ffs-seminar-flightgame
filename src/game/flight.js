@@ -26,6 +26,15 @@ export function placeFlight(s, x, z, heading) {
 }
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * 고도별 최고 속도 [m/s]: 낮게 날수록 빠름 (위험한 저공비행 = 더 빠른 기록)
+ * altM = 지면 위 높이 [m]. fullSpeedBelowM 이하 → maxSpeedMps, minSpeedAboveM 이상 → maxSpeedMps × highAltSpeedRatio
+ */
+export function maxSpeedAt(altM) {
+  const t = clamp((altM - F.fullSpeedBelowM) / (F.minSpeedAboveM - F.fullSpeedBelowM), 0, 1);
+  return F.maxSpeedMps * (1 - t * (1 - F.highAltSpeedRatio));
+}
 // 목표값을 일정 빠르기 rate [1/s]로 따라감
 const approach = (cur, target, rate, dt) => cur + (target - cur) * Math.min(1, rate * dt);
 
@@ -38,7 +47,8 @@ export function stepFlight(s, input, dt) {
 
   // 속도: 스로틀이 정하는 목표 속도를 천천히 따라감 (관성)
   const throttle = clamp(input.throttle, 0, 1);
-  s.speed = approach(s.speed, throttle * F.maxSpeedMps, F.accelerationPerS, dt);
+  // 스로틀 100%여도 지금 고도의 최고 속도까지만. 높이 올라가면 관성으로 천천히 줄어듦
+  s.speed = approach(s.speed, throttle * maxSpeedAt(s.pos.y - F.planeGroundYM), F.accelerationPerS, dt);
   // 접지 상태에서 스로틀 0이면 자동 브레이크
   if (s.onGround && throttle <= 0) s.speed = Math.max(0, s.speed - F.autoBrakeMps2 * dt);
   if (throttle <= 0 && s.speed < 0.05) s.speed = 0;

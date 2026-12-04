@@ -1,7 +1,7 @@
 // PC 게임 진입점: 플레이 방법 선택 → 코스 선택 → 비행 → 결과
 import qrcode from 'qrcode-generator';
 import { createScene } from './game/scene.js';
-import { createFlightState } from './game/flight.js';
+import { createFlightState, maxSpeedAt } from './game/flight.js';
 import { createRun, startRun, stepRun, elapsedMs, destinationOf } from './game/run.js';
 import { destinations, isOpen, headingToCompass } from './game/world.js';
 import { getWorldBuildings } from './game/city.js';
@@ -158,7 +158,8 @@ function drawHUD(input, now) {
   hud.innerHTML = `
     <div>${PROGRAMS[run.program]} · 서울 → <b>${dest.name}</b></div>
     <div class="dim">목표 ${fmtTime(dest.targetTimeSec * 1000, false)} · 내 최고 ${best ? fmtTime(best) : '없음'}</div>
-    <div>속도: <b>${(flight.speed * 3.6).toFixed(0)}</b> km/h</div>
+    <div>속도: <b>${(flight.speed * 3.6).toFixed(0)}</b> km/h
+      <span class="dim">/ 이 고도 최고 ${(maxSpeedAt(flight.pos.y - F.planeGroundYM) * 3.6).toFixed(0)}</span></div>
     <div>고도: <b>${(flight.pos.y - F.planeGroundYM).toFixed(0)}</b> m
       <span class="dim">${vs > 0.3 ? '▲' : vs < -0.3 ? '▼' : ''} ${Math.abs(vs).toFixed(1)} m/s</span></div>
     <div>스로틀: ${(input.throttle * 100).toFixed(0)}% · ${LABEL[mode]}</div>
