@@ -174,10 +174,10 @@ function drawHUD(input, now) {
     else if (run.phase === 'flying') {
       if (flight.onGround && flight.speed < F.takeoffSpeedMps && input.throttle < F.takeoffSpeedMps / F.maxSpeedMps)
         msg = '스로틀을 더 올려야 이륙할 수 있어요';
-      else if (dist < 1500) msg = `${dest.name} 활주로에 천천히, 수평으로 내려앉으세요`;
+      else if (dist < gameplay.guide.landingHintM) msg = `${dest.name} 활주로에 천천히, 수평으로 내려앉으세요`;
       // 건물 근접 경고: 지붕보다 낮게 가까이 붙으면
       const nb = !flight.onGround && nearestBuilding(flight, getWorldBuildings());
-      if (nb && nb.distM < 60 && flight.pos.y < nb.building.h + 5) msg = '⚠ 건물 주의!';
+      if (nb && nb.distM < gameplay.collision.warnDistanceM && flight.pos.y < nb.building.h + 5) msg = '⚠ 건물 주의!';
       // 실속 직전 경고 + 폰 약진동 (1초마다)
       if (!flight.onGround && flight.speed < F.takeoffSpeedMps + F.stallWarnMarginMps) {
         msg = 'STALL ⚠ 속도를 올리세요';

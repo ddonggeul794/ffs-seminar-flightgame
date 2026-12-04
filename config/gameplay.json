@@ -6,7 +6,7 @@
     "bankResponsePerS": 4,
     "pitchResponsePerS": 3,
     "turnRateDegPerS": 55,
-    "maxSpeedMps": 60,
+    "maxSpeedMps": 105,
     "_고도별최고속도": "고도 fullSpeedBelowM 이하에서는 maxSpeedMps 그대로, 그 위로는 minSpeedAboveM까지 직선으로 줄어 highAltSpeedRatio배가 됨 (그보다 높아도 같음)",
     "fullSpeedBelowM": 60,
     "minSpeedAboveM": 400,
@@ -21,7 +21,7 @@
   },
   "world": {
     "_설명": "목적지 거리 계산과 화면 거리",
-    "cruiseSpeedMps": 55,
+    "cruiseSpeedMps": 96,
     "takeoffLandingAllowanceSec": 60,
     "openDestinations": [
       "incheon",
@@ -106,7 +106,8 @@
         0.6
       ]
     ],
-    "explosionDelayMs": 1300
+    "explosionDelayMs": 1300,
+    "warnDistanceM": 120
   },
   "landing": {
     "_설명": "접지 순간 판정 (명세 5.5). 처음엔 널널하게. 다른 활주로 접지는 같은 기준으로 추락만 판정(성공 아님)",
@@ -125,7 +126,8 @@
     "glideSlopeDeg": 3.2,
     "gateWidthM": 70,
     "gateHeightM": 45,
-    "showWithinM": 7000
+    "showWithinM": 7000,
+    "landingHintM": 2500
   },
   "radar": {
     "_설명": "원형 레이더 (진행 방향이 위)",

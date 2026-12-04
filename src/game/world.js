@@ -18,8 +18,8 @@ function axes(bearingDeg) {
 function buildAirport(a) {
   let { x, z } = a;
   if (x == null || z == null) {
-    // 목표 시간에서 거꾸로 거리 계산 (명세 5.1)
-    const dist = W.cruiseSpeedMps * Math.max(0, a.targetTimeSec - W.takeoffLandingAllowanceSec);
+    // 거리: distanceM이 있으면 그대로, 없으면 목표 시간에서 거꾸로 계산 (명세 5.1)
+    const dist = a.distanceM ?? W.cruiseSpeedMps * Math.max(0, a.targetTimeSec - W.takeoffLandingAllowanceSec);
     const { dir } = axes(a.bearingDeg);
     x = Math.round(dir.x * dist);
     z = Math.round(dir.z * dist);
