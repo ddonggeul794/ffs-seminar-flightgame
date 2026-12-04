@@ -281,19 +281,26 @@ const keys = list => [...new Set(list.map(keyName))].map(k => `<kbd>${k}</kbd>`)
   ].map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
 }
 
+// 목적지 버튼은 한 번만 만들고, 이후엔 내용·선택 표시만 바꿈
+// (메뉴는 0.2초마다 갱신되는데, 버튼을 매번 새로 만들면 누르는 도중에 버튼이 바뀌어 클릭이 사라짐)
+const destButtons = new Map();
 function renderDestList() {
-  $('destList').innerHTML = '';
   for (const d of destinations) {
-    const b = document.createElement('button');
+    let b = destButtons.get(d.id);
+    if (!b) {
+      b = document.createElement('button');
+      b.onclick = () => { choice.dest = d.id; updateSetupUI(); };
+      $('destList').appendChild(b);
+      destButtons.set(d.id, b);
+    }
     const best = getBest(d.id, choice.program);
     const open = isOpen(d.id);
+    const html = `<b>${d.name}</b> <span class="dim">${d.region}</span><br>
+      목표 ${fmtTime(d.targetTimeSec * 1000, false)}<br>
+      ${open ? `최고 ${best ? fmtTime(best) : '-'}` : '<span class="dim">아직 열리지 않았어요</span>'}`;
+    if (b.dataset.html !== html) { b.innerHTML = html; b.dataset.html = html; }   // 바뀐 게 있을 때만
     b.disabled = !open;
     b.classList.toggle('active', d.id === choice.dest);
-    b.innerHTML = `<b>${d.name}</b> <span class="dim">${d.region}</span><br>
-      목표 ${fmtTime(d.targetTimeSec * 1000, false)}<br>
-      ${open ? `최고 ${best ? fmtTime(best) : '-'}` : '<span class="dim">4단계에서 열려요</span>'}`;
-    b.onclick = () => { choice.dest = d.id; updateSetupUI(); };
-    $('destList').appendChild(b);
   }
 }
 
