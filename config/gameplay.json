@@ -24,7 +24,56 @@
     "startOffsetM": 30,
     "fogNearM": 400,
     "fogFarM": 3500,
-    "viewFarM": 6000
+    "viewFarM": 6000,
+    "seed": 20261204,
+    "chunkSizeM": 250
+  },
+  "city": {
+    "_설명": "공항 주변 도시 구역 (명세 5.2). 활주로 옆(sideClearM)과 양 끝 진입로(corridor*)는 비우고, 그 밖은 멀어질수록 높이 제한이 커짐: 제한 = heightCapBaseM + heightCapSlope × 거리",
+    "radiusM": 1500,
+    "blockM": 70,
+    "streetM": 18,
+    "fillChance": 0.8,
+    "highRiseChance": 0.3,
+    "lowMinM": 8,
+    "lowMaxM": 28,
+    "highMinM": 50,
+    "highMaxM": 180,
+    "sideClearM": 150,
+    "corridorHalfWidthM": 160,
+    "corridorLengthM": 2500,
+    "heightCapBaseM": 12,
+    "heightCapSlope": 0.35
+  },
+  "collision": {
+    "_설명": "비행기 충돌 구 (비행기 기준 좌표: 앞=-Z, 위=+Y, 오른쪽=+X). [x, y, z, 반지름] m. 동체 앞/뒤 + 양 날개 끝",
+    "spheres": [
+      [
+        0,
+        0,
+        -2.5,
+        1.2
+      ],
+      [
+        0,
+        0.3,
+        2.0,
+        1.2
+      ],
+      [
+        -4.4,
+        0,
+        -0.5,
+        0.6
+      ],
+      [
+        4.4,
+        0,
+        -0.5,
+        0.6
+      ]
+    ],
+    "explosionDelayMs": 1300
   },
   "landing": {
     "_설명": "접지 순간 판정 (명세 5.5). 처음엔 널널하게. 다른 활주로 접지는 같은 기준으로 추락만 판정(성공 아님)",

@@ -36,6 +36,11 @@ export class InputSource {
   /** PC → 컨트롤러로 알림 (진동, 상태). 키보드는 할 일 없음 */
   notify(msg) {}
 
+  /** 스로틀을 0으로 (새 판 시작·다시 시작) */
+  resetThrottle() {
+    this.throttle = 0;
+  }
+
   /** 조종값을 중립으로 (스로틀은 유지 — 0으로 떨어뜨리면 실속해서 추락하므로) */
   neutral() {
     this.roll = 0;

@@ -19,6 +19,8 @@ export class PhoneInput extends InputSource {
     this.rtt = null;         // 폰이 잰 왕복 지연 [ms]
     this.sensorOk = true;    // 폰 기울기 센서가 값을 내고 있나
     this.error = '';
+    this.throttleResetId = 0;   // 스로틀 0 요청 번호. 폰이 같은 번호를 돌려줄 때까지 스로틀은 0으로 봄
+    this.lastResetSentAt = 0;
     this.onChange = () => {};   // 상태가 바뀌면 UI 갱신용
   }
 
@@ -78,7 +80,13 @@ export class PhoneInput extends InputSource {
         this.lastSeq = msg.seq;
         this.roll     = clamp(+msg.roll || 0, -1, 1);
         this.pitch    = clamp(+msg.pitch || 0, -1, 1);
-        this.throttle = clamp(+msg.throttle || 0, 0, 1);
+        if (this.throttleResetId && msg.rid !== this.throttleResetId) {
+          // 폰이 아직 스로틀 0 요청을 못 받음 → 옛 스로틀 값으로 출발하지 않게 0으로 보고, 요청을 다시 보냄
+          this.throttle = 0;
+          if (performance.now() - this.lastResetSentAt > 300) this._sendThrottleReset();
+        } else {
+          this.throttle = clamp(+msg.throttle || 0, 0, 1);
+        }
         if (typeof msg.rtt === 'number') this.rtt = msg.rtt;
         this.sensorOk = msg.sensor !== false;
         const wasReady = this.ready;
@@ -124,6 +132,17 @@ export class PhoneInput extends InputSource {
   }
 
   notify(msg) { this.send(msg); }
+
+  resetThrottle() {
+    this.throttle = 0;
+    this.throttleResetId++;
+    this._sendThrottleReset();
+  }
+
+  _sendThrottleReset() {
+    this.lastResetSentAt = performance.now();
+    this.send({ t: 'throttleReset', id: this.throttleResetId });
+  }
 
   /** 폰이 접속할 주소: 지금 페이지와 같은 위치의 controller.html */
   controllerUrl() {

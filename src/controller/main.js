@@ -17,6 +17,7 @@ const state = {
   rtt: null, lastPong: 0,
   phase: '',
   connError: '',
+  resetId: 0,                  // PC가 보낸 스로틀 0 요청 번호 (input에 rid로 돌려줌)
 };
 
 const tilt = createTilt();
@@ -82,6 +83,10 @@ function onMessage(msg) {
     case 'state':
       state.phase = msg.phase;
       break;
+    case 'throttleReset':   // 새 판·다시 시작: 슬라이더를 0으로
+      state.throttle = 0;
+      state.resetId = msg.id;
+      break;
   }
 }
 
@@ -114,6 +119,7 @@ setInterval(() => {
     throttle: +state.throttle.toFixed(3),
     rtt: state.rtt,
     sensor: tilt.state.have,
+    rid: state.resetId,
   });
 }, 1000 / P.sendHz);
 

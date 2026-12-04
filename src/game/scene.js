@@ -1,7 +1,8 @@
 // 3D 장면: 땅, 활주로, 임시 건물·구름, 비행기, 카메라 (기존 시뮬레이션에서 옮김)
 import * as THREE from 'three';
 import gameplay from '../../config/gameplay.json';
-import { activeAirports, airportById, runwayLocal, compassToHeading } from './world.js';
+import { activeAirports, airportById, compassToHeading } from './world.js';
+import { getWorldBuildings } from './city.js';
 
 const C = gameplay.camera;
 const W = gameplay.world;
@@ -40,24 +41,12 @@ export function createScene(container) {
   // 활주로 (서울 + 열린 목적지)
   for (const a of activeAirports()) scene.add(makeRunway(a));
 
-  // 임시 건물/구름 (위치 감각용, 충돌은 3단계). 고정 시드라 매번 같은 배치. 활주로와 진입로는 비움
+  // 도시 건물 (공항 주변, 시드 기반 결정적 생성). 한 덩어리 메시로 합쳐 그리기 부담을 줄임
+  scene.add(makeCityMesh(getWorldBuildings().buildings));
+
+  // 구름 (장식, 충돌 없음)
   let seed = 7;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-  const nearRunway = (x, z) => activeAirports().some(a => {
-    const { along, across } = runwayLocal(a, x, z);
-    return Math.abs(across) < 80 && Math.abs(along) < a.runwayLength / 2 + 600;
-  });
-  for (let i = 0; i < 250; i++) {
-    const x = (rand() - 0.5) * 3000, z = (rand() - 0.5) * 3000;
-    const h = 10 + rand() * 50, hue = rand(), light = rand(), sx = rand(), sz = rand();
-    if (nearRunway(x, z)) continue;
-    const b = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({
-      color: new THREE.Color().setHSL(0.08 + hue * 0.1, 0.3, 0.45 + light * 0.2) }));
-    b.scale.set(10 + sx * 15, h, 10 + sz * 15);
-    b.position.set(x, h / 2, z);
-    scene.add(b);
-  }
   const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
   for (let i = 0; i < 120; i++) {
     const c = new THREE.Mesh(new THREE.SphereGeometry(15 + rand() * 25, 10, 8), cloudMat);
@@ -99,7 +88,13 @@ export function createScene(container) {
     s.pos.y + C.heightM,
     s.pos.z + Math.cos(s.heading) * C.distanceM);
 
+  // 폭발 효과: 불덩이 + 연기 + 파편. 1초 남짓 커지며 사라짐
+  const boom = makeExplosion();
+  scene.add(boom.group);
+
   return {
+    explode(pos) { boom.start(pos); },
+    clearExplosion() { boom.stop(); },
     snapCamera(s) { camera.position.copy(goal(s)); },
     setDestination(id) {
       const a = id && airportById(id);
@@ -114,6 +109,7 @@ export function createScene(container) {
       plane.rotation.set(s.pitch, s.heading, -s.bank);
       prop.rotation.z += s.speed * dt * 2;
       shadow.position.set(s.pos.x, 0.2, s.pos.z);
+      boom.update(dt);
       if (followCamera) camera.position.lerp(goal(s), 1 - Math.exp(-C.followPerS * dt)); // 프레임레이트와 무관하게 부드럽게
       camera.lookAt(s.pos.x, s.pos.y + 2, s.pos.z);
       renderer.render(scene, camera);
@@ -143,4 +139,98 @@ function makeRunway(a) {
   g.position.set(a.x, 0, a.z);
   g.rotation.y = compassToHeading(a.runwayHeading);
   return g;
+}
+
+// 창문 텍스처: 한 칸 = 창문 1개. 건물 크기에 맞춰 반복시킴
+function makeWindowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 32, 32);          // 벽 (꼭짓점 색이 곱해짐)
+  g.fillStyle = '#5b6b80'; g.fillRect(7, 6, 18, 18);          // 유리
+  g.fillStyle = '#8fa3bd'; g.fillRect(7, 6, 18, 5);           // 유리 윗부분 반사
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+const WINDOW_W_M = 4, FLOOR_H_M = 3.5;   // 창문 한 칸 크기 [m]
+
+// 건물 상자들을 하나의 지오메트리로: 옆면 4개 + 지붕. 옆면 UV는 실제 크기 / 창문 크기 → 창문이 늘어나지 않음
+function makeCityMesh(buildings) {
+  const pos = [], uv = [], col = [], idx = [];
+  const color = new THREE.Color();
+  const quad = (p, u, c) => {
+    const base = pos.length / 3;
+    pos.push(...p); uv.push(...u);
+    for (let i = 0; i < 4; i++) col.push(c.r, c.g, c.b);
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+  for (const b of buildings) {
+    color.setHSL(b.color, b.high ? 0.18 : 0.28, b.high ? 0.72 : 0.78);
+    const { minX: x0, maxX: x1, minZ: z0, maxZ: z1, h } = b;
+    const fu = (x1 - x0) / WINDOW_W_M, su = (z1 - z0) / WINDOW_W_M, v = Math.round(h / FLOOR_H_M);
+    // 바깥을 보는 면만 (반시계 방향이 앞면)
+    quad([x0, 0, z1, x1, 0, z1, x1, h, z1, x0, h, z1], [0, 0, fu, 0, fu, v, 0, v], color);   // +Z
+    quad([x1, 0, z0, x0, 0, z0, x0, h, z0, x1, h, z0], [0, 0, fu, 0, fu, v, 0, v], color);   // -Z
+    quad([x1, 0, z1, x1, 0, z0, x1, h, z0, x1, h, z1], [0, 0, su, 0, su, v, 0, v], color);   // +X
+    quad([x0, 0, z0, x0, 0, z1, x0, h, z1, x0, h, z0], [0, 0, su, 0, su, v, 0, v], color);   // -X
+    const roof = color.clone().multiplyScalar(0.7);
+    quad([x0, h, z1, x1, h, z1, x1, h, z0, x0, h, z0], [0.05, 0.05, 0.1, 0.05, 0.1, 0.1, 0.05, 0.1], roof); // 지붕 (창문 없는 벽 부분)
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: makeWindowTexture(), vertexColors: true }));
+}
+
+function makeExplosion() {
+  const group = new THREE.Group();
+  group.visible = false;
+  const fire = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0xffa531, transparent: true, depthWrite: false }));
+  const smoke = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12),
+    new THREE.MeshLambertMaterial({ color: 0x333333, transparent: true, depthWrite: false }));
+  group.add(smoke, fire);
+  const bits = [];
+  const bitGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8), bitMat = new THREE.MeshBasicMaterial({ color: 0xff5a1f });
+  for (let i = 0; i < 24; i++) {
+    const m = new THREE.Mesh(bitGeo, bitMat);
+    group.add(m);
+    bits.push({ m, v: new THREE.Vector3() });
+  }
+  let t = -1;
+  return {
+    group,
+    start(p) {
+      t = 0;
+      group.visible = true;
+      group.position.set(p.x, p.y, p.z);
+      for (const b of bits) {
+        b.m.position.set(0, 0, 0);
+        b.v.set(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize().multiplyScalar(15 + Math.random() * 20);
+      }
+    },
+    stop() { t = -1; group.visible = false; },
+    update(dt) {
+      if (t < 0) return;
+      t += dt;
+      const k = Math.min(t / 1.2, 1);
+      fire.scale.setScalar(2 + 12 * k);
+      fire.material.opacity = 1 - k;
+      smoke.scale.setScalar(3 + 18 * Math.min(t / 2.5, 1));
+      smoke.material.opacity = 0.7 * (1 - Math.min(t / 3, 1));
+      for (const b of bits) {
+        b.v.y -= 20 * dt;   // 중력 [m/s²]
+        b.m.position.addScaledVector(b.v, dt);
+        b.m.rotation.x += dt * 5;
+      }
+      if (t > 3) this.stop();
+    },
+  };
 }

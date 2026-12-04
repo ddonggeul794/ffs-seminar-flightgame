@@ -1,6 +1,8 @@
 // 한 판의 규칙: 타이머, 접지 판정, 활주 정지, 게임 오버 (명세 2장, 5.5, 5.6)
 import { stepFlight, placeFlight } from './flight.js';
 import { runwayAt, startPose, headingToCompass, angleDiffDeg, airportById } from './world.js';
+import { getWorldBuildings } from './city.js';
+import { hitBuilding } from './collision.js';
 import gameplay from '../../config/gameplay.json';
 
 const L = gameplay.landing;
@@ -39,6 +41,9 @@ export function stepRun(run, flight, input, dt, now) {
     run.startAt = now;
     result = 'start';
   }
+
+  // 건물 충돌: 한 번이면 즉시 게임 오버
+  if (hitBuilding(flight, getWorldBuildings())) return crash(run, flight, now, '건물에 부딪혔어요');
 
   if (ev?.type === 'touchdown') {
     const rw = runwayAt(flight.pos.x, flight.pos.z);
@@ -83,6 +88,7 @@ function judgeTouchdown(flight, ev, rw) {
 
 function crash(run, flight, now, reason) {
   run.phase = 'gameover';
+  run.crashPos = { ...flight.pos };
   run.reason = reason;
   run.endAt = now;
   flight.frozen = true;

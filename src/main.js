@@ -4,6 +4,8 @@ import { createScene } from './game/scene.js';
 import { createFlightState } from './game/flight.js';
 import { createRun, startRun, stepRun, elapsedMs, destinationOf } from './game/run.js';
 import { destinations, isOpen, headingToCompass } from './game/world.js';
+import { getWorldBuildings } from './game/city.js';
+import { nearestBuilding } from './game/collision.js';
 import { KeyboardInput } from './input/KeyboardInput.js';
 import { PhoneInput } from './input/PhoneInput.js';
 import gameplay from '../config/gameplay.json';
@@ -78,15 +80,26 @@ function frame(now) {
 }
 
 function restartRun() {
-  if (mode === 'keyboard') keyboard.throttle = 0;   // 바로 출발해 버리지 않게
+  clearTimeout(resultTimer);
+  view.clearExplosion();
+  resetThrottles();
   startRun(run, flight, run.destId, run.program);
   view.snapCamera(flight);
   $('result').classList.add('hidden');
 }
 
+// 새 판은 항상 스로틀 0에서 (폰 슬라이더도 0으로 내림)
+function resetThrottles() {
+  for (const src of Object.values(sources)) src.resetThrottle();
+}
+
+// 충돌: 폭발을 잠깐 보여 준 뒤 게임 오버 화면
+let resultTimer;
 function onCrash() {
   sources[mode].notify({ t: 'vibrate', pattern: [300, 100, 300] });
-  showResult();
+  view.explode(run.crashPos);
+  clearTimeout(resultTimer);
+  resultTimer = setTimeout(() => { if (run.phase === 'gameover' && !paused) showResult(); }, gameplay.collision.explosionDelayMs);
 }
 function onLanded() {
   sources[mode].notify({ t: 'vibrate', pattern: [80, 60, 80] });
@@ -153,6 +166,9 @@ function drawHUD(input, now) {
       if (flight.onGround && flight.speed < F.takeoffSpeedMps && input.throttle < F.takeoffSpeedMps / F.maxSpeedMps)
         msg = '스로틀을 더 올려야 이륙할 수 있어요';
       else if (dist < 1500) msg = `${dest.name} 활주로에 천천히, 수평으로 내려앉으세요`;
+      // 건물 근접 경고: 지붕보다 낮게 가까이 붙으면
+      const nb = !flight.onGround && nearestBuilding(flight, getWorldBuildings());
+      if (nb && nb.distM < 60 && flight.pos.y < nb.building.h + 5) msg = '⚠ 건물 주의!';
     }
   }
   message.textContent = msg;
@@ -324,7 +340,9 @@ $('backBtn').onclick = () => { step = 1; updateSetupUI(); };
 $('resumeBtn').onclick = closeSetup;
 $('startBtn').onclick = () => {
   mode = choice.mode;
-  if (mode === 'keyboard') keyboard.throttle = 0;
+  clearTimeout(resultTimer);
+  view.clearExplosion();
+  resetThrottles();
   startRun(run, flight, choice.dest, choice.program);
   view.setDestination(choice.dest);
   view.snapCamera(flight);

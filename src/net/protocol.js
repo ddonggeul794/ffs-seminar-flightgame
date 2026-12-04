@@ -1,4 +1,8 @@
 // 폰↔PC 통신 공통 정의 (명세 6장)
+// 명세 6장 메시지 외에 추가로 쓰는 것:
+//   폰 → PC  { t: 'restart' }                 같은 코스 다시 시작
+//            input 메시지의 rid                마지막으로 받은 throttleReset 번호
+//   PC → 폰  { t: 'throttleReset', id }       새 판 시작: 폰 슬라이더를 0으로. PC는 rid === id인 입력이 올 때까지 스로틀을 0으로 봄
 import gameplay from '../../config/gameplay.json';
 
 export const PROTOCOL_VERSION = 1;
