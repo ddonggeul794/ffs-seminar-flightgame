@@ -135,7 +135,12 @@ export function createSplitHud({ root, fmtTime, onLobby, onAgain, onExit }) {
 
         // 관전: 다른 사람 시점일 때 위에 작게 (덮개 없이 그 사람 화면이 보이게)
         const w = p.watch;
-        setHtml(c.watch, w ? `👀 <b style="color:${w.color}">P${w.slot} ${esc(w.nickname)}</b> 관전 중` : '');
+        // 관전 표시: 칸 위쪽 약 30%를 덮는 띠 (원래 그 칸에서 날던 사람이 헷갈리지 않게, 2026-12-06 사용자 요청)
+        setHtml(c.watch, w ? `<b class="wTitle">👀 관전 중</b>
+          <span class="wWho"><i style="background:${w.color}">P${w.slot}</i> ${esc(w.nickname)}님의 화면이에요</span>
+          <small>${esc(p.nickname)}님의 비행은 끝났어요 · 폰을 탭하면 다음 사람</small>` : '');
+        c.watch.style.setProperty('--wc', w ? w.color : 'transparent');
+        c.el.classList.toggle('watching', !!w);   // 내 시간·효과 줄은 숨김 (띠 아래로 비쳐 헷갈림)
 
         // 상태 덮개: 게임 오버 / 도착 / 퀴즈 / 연결 끊김 (관전 중엔 덮개 없음)
         const lost = race.phase !== 'finished' && live && !p.input.ready;
