@@ -9,7 +9,8 @@
    - **anon / publishable key** (공개용 키. `service_role`/`secret` 키는 절대 쓰지 말 것)
 
 ## 2. 테이블 만들기
-**SQL Editor → New query**에 `supabase/migrations/0001_init.sql` 전체를 붙여 넣고 **Run** (한 번만).
+**SQL Editor → New query**에 아래 파일을 **순서대로** 하나씩 전체를 붙여 넣고 **Run** (각각 한 번만):
+`0001_init.sql` → `0002_grants.sql` → `0003_verse_sets.sql` (모두 `supabase/migrations/` 안)
 
 ## 3. 로그인 설정 (Authentication)
 - **Sign In / Providers**
@@ -23,7 +24,7 @@
 PC 터미널에서 (프로젝트 폴더):
 ```
 npx supabase login
-npx supabase functions deploy submit-run --project-ref <ref>
+npx supabase functions deploy submit-run --use-api --remote=<ref>
 ```
 - `login`은 브라우저가 열려 로그인한다.
 - `config/`의 목표 시간·검증 비율을 바꾸면 `npm run sync:functions` 후 다시 배포.

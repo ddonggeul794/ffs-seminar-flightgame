@@ -4,7 +4,8 @@ import { createScene } from './game/scene.js';
 import { createFlightState, maxSpeedAt } from './game/flight.js';
 import { createRun, startRun, stepRun, elapsedMs, rawElapsedMs, destinationOf, recordQuizAnswer, startQuizEffect, boostMul, boostCountAfterCorrect, pauseTimer, resumeTimer } from './game/run.js';
 import { ringsWithin } from './game/rings.js';
-import { activeVerses, loadVerses, versesLoading, versesError } from './supabase/verses.js';
+import { activeVerses, loadVerses, versesLoading, versesError, verseSets, defaultVerseSet } from './supabase/verses.js';
+import { setName } from './quiz/verseSets.js';
 import { createAdminVerses } from './ui/adminVerses.js';
 import { createQuizDeck, canQuiz } from './quiz/quiz.js';
 import { createQuizView } from './ui/quizView.js';
@@ -36,7 +37,8 @@ const sources = { keyboard, phone };
 const LABEL = { keyboard: '⌨ 키보드', phone: '📱 폰' };
 
 // 메뉴에서 고른 값 (시작을 눌러야 적용)
-const choice = { mode: 'phone', program: 'seminar', dest: destinations.find(d => isOpen(d.id))?.id };
+// sets: 프로그램마다 고른 회차 (안 골랐으면 기본 회차)
+const choice = { mode: 'phone', program: 'seminar', dest: destinations.find(d => isOpen(d.id))?.id, sets: {} };
 let mode = null;              // 지금 비행에 쓰는 입력
 
 export function fmtTime(ms, cs = true) {
@@ -107,19 +109,20 @@ function keyboardRestart(pressed, now) {
 addEventListener('keydown', e => { if (!gameplay.keyboard.restart.includes(e.code)) restartConfirmUntil = 0; });
 
 function restartRun() {
-  beginRun(run.destId, run.program);
+  beginRun(run.destId, run.program, run.verseSet);
   $('result').classList.add('hidden');
 }
 
 // 새 판 준비 (비행 시작·다시 시작 공통)
-function beginRun(destId, program) {
+function beginRun(destId, program, verseSet) {
   clearTimeout(resultTimer);
   view.clearExplosion();
   resetThrottles();
   startRun(run, flight, destId, program);
+  run.verseSet = verseSet;   // 이 판의 구절 회차 (기록에도 남김)
   view.setCollectedRings(run.collected);
   run.save = null;   // 착륙 기록 저장 상태 (한 판에 한 번만 저장)
-  const verses = activeVerses(program);
+  const verses = activeVerses(program, verseSet);
   deck = canQuiz(verses) ? createQuizDeck(verses) : null;   // 판 도중 구절이 줄어도 그 판은 처음 읽은 것으로
   quiz = null;
   restartConfirmUntil = 0;
@@ -235,7 +238,7 @@ function saveLanding() {
   const now = performance.now();
   const thisRun = run.save = { state: 'saving' };
   saveRun({
-    route: run.destId, program: run.program,
+    route: run.destId, program: run.program, verseSet: run.verseSet,
     timeMs: elapsedMs(run, now), rawTimeMs: rawElapsedMs(run, now),
     quizCorrect: run.quizCorrect, quizTotal: run.quizTotal, inputMode: mode,
   }).then(res => {
@@ -302,7 +305,7 @@ function drawHUD(input, now) {
   const best = getBest(run.destId, run.program);
   const vs = flight.vy;
   hud.innerHTML = `
-    <div>${PROGRAMS[run.program]} · 서울 → <b>${dest.name}</b></div>
+    <div>${PROGRAMS[run.program]} ${setName(run.program, run.verseSet)} · 서울 → <b>${dest.name}</b></div>
     <div class="dim">목표 ${fmtTime(dest.targetTimeSec * 1000, false)} · 내 최고 ${best ? fmtTime(best) : '없음'}</div>
     <div>속도: <b>${(flight.speed * 3.6).toFixed(0)}</b> km/h
       <span class="dim">/ 이 고도 최고 ${(maxSpeedAt(flight.pos.y - F.planeGroundYM) * flight.speedMul * 3.6).toFixed(0)}</span></div>
@@ -502,7 +505,8 @@ function updateSetupUI() {
 
   // 구절이 4개 미만인 프로그램은 퀴즈(A·C)를 만들 수 없어 고를 수 없음 (명세 5.9)
   // 구절은 7단계부터 서버(운영자가 올린 것). 오프라인 모드는 예시 구절
-  const usable = p => canQuiz(activeVerses(p));
+  // 회차 단위: 출제 켜진 구절이 4개 이상인 회차가 하나라도 있으면 그 프로그램을 고를 수 있음
+  const usable = p => verseSets(p).some(s => s.usable);
   const usableList = [...programTabs].map(t => t.dataset.program).filter(usable);
   if (!usable(choice.program) && usableList.length) choice.program = usableList[0];   // 고를 수 없는 프로그램이면 되는 것으로
   for (const t of programTabs) {
@@ -516,10 +520,11 @@ function updateSetupUI() {
     : versesError() ? `${versesError()} — 메뉴를 다시 열면 다시 시도해요`
     : off.length ? `${off.join('·')}: 출제할 구절이 ${QZ.minVerses}개 미만이라 아직 고를 수 없어요${account.isAdmin ? ' (구절 관리 탭에서 올려 주세요)' : ''}` : '';
   if ($('programNote').textContent !== note) $('programNote').textContent = note;
+  const verseSet = renderSetSelect();
   renderDestList();
-  const same = mode === choice.mode && run.destId === choice.dest && run.program === choice.program;
+  const same = mode === choice.mode && run.destId === choice.dest && run.program === choice.program && run.verseSet === verseSet;
   $('resumeBtn').style.display = runInProgress() && same ? '' : 'none';
-  $('startBtn').disabled = !ok || !choice.dest || !canQuiz(activeVerses(choice.program));
+  $('startBtn').disabled = !ok || !choice.dest || !verseSet || !canQuiz(activeVerses(choice.program, verseSet));
   $('startBtn').textContent = runInProgress() ? '처음부터 다시 시작' : '비행 시작';
   renderUserBar();
 }
@@ -605,13 +610,34 @@ function closeSetup() {
 
 for (const t of modeTabs) t.onclick = () => { choice.mode = t.dataset.mode; updateSetupUI(); };
 for (const t of programTabs) t.onclick = () => { choice.program = t.dataset.program; updateSetupUI(); };
+$('setSelect').onchange = e => { choice.sets[choice.program] = e.target.value; updateSetupUI(); };
+
+// 회차 고르기 (예배·세미나 = 날짜, 밀크 = 화). 목록이 바뀔 때만 option을 다시 만듦 (열려 있는 목록이 닫히지 않게)
+// 반환: 지금 고른 회차 (고를 수 있는 게 없으면 null)
+let setSelectKey = '';
+function renderSetSelect() {
+  const sets = verseSets(choice.program);
+  const def = defaultVerseSet(choice.program);
+  let cur = choice.sets[choice.program];
+  if (!sets.some(s => s.label === cur && s.usable)) cur = choice.sets[choice.program] = def;   // 없어졌거나 4개 미만이 되면 기본으로
+  const sel = $('setSelect');
+  const key = choice.program + '|' + def + '|' + sets.map(s => s.label + ':' + s.count).join(',');
+  if (key !== setSelectKey) {
+    setSelectKey = key;
+    sel.innerHTML = sets.map(s => `<option value="${s.label}"${s.usable ? '' : ' disabled'}>${setName(choice.program, s.label)} · ${s.count}구절${
+      s.label === def ? ' (기본)' : ''}${s.usable ? '' : ` — ${QZ.minVerses}개 미만`}</option>`).join('') || '<option value="">올린 회차가 없어요</option>';
+  }
+  if (cur && sel.value !== cur) sel.value = cur;
+  sel.disabled = !cur;
+  return cur ?? null;
+}
 $('nextBtn').onclick = () => { step = 2; updateSetupUI(); };
 $('backBtn').onclick = () => { step = 1; updateSetupUI(); };
 $('resumeBtn').onclick = closeSetup;
 $('startBtn').onclick = () => {
   mode = choice.mode;
   view.setDestination(choice.dest);
-  beginRun(choice.dest, choice.program);
+  beginRun(choice.dest, choice.program, renderSetSelect());
   closeSetup();
 };
 addEventListener('keydown', e => {

@@ -1,26 +1,36 @@
 // 운영자 구절 업로드 텍스트 해석 (명세 9장)
-//   # 세미나                     ← 프로그램 전환 (예배 / 세미나 / 밀크)
+//   # 예배 261202  /  # 세미나 261130  /  # 밀크 1화   ← 프로그램 + 회차 전환 (예배·세미나 = 날짜 YYMMDD, 밀크 = 화수)
 //   요한복음 3:16 | 본문          ← 장절 | 본문
 //   요한복음 3:16 | 본문 | 빈칸단어 | 오답1, 오답2, 오답3   ← B 유형(빈칸)용 확장 (선택)
 // 빈 줄은 무시. 형식이 깨진 줄(| 없음, 칸 수, 모르는 프로그램)은 errors에 줄 번호와 이유를 남김
 // 형식은 맞는데 내용이 틀린 줄(빈칸 단어가 본문에 없음 등)·중복 줄은 rows에 넣고 problem에 이유 → 미리보기 표에서 고칠 수 있게
+
+import { normalizeSet, setRule } from './verseSets.js';
 
 export const PROGRAM_NAMES = { worship: '예배', seminar: '세미나', milk: '밀크' };
 const PROGRAM_BY_NAME = { 예배: 'worship', 세미나: 'seminar', 밀크: 'milk', worship: 'worship', seminar: 'seminar', milk: 'milk' };
 
 export const LIMITS = { referenceMax: 40, bodyMax: 400, wordMax: 30 };
 
-/** "# 세미나" 같은 제목 줄의 프로그램 id (없으면 null) */
-export function programFromHeading(text) {
-  return PROGRAM_BY_NAME[String(text).replace(/^#+/, '').trim().toLowerCase()] ?? null;
+/** "# 예배 261202" 같은 제목 줄 → { program, setLabel, error } */
+export function parseHeading(text) {
+  const [name = '', ...rest] = String(text).replace(/^#+/, '').trim().split(/\s+/);
+  const program = PROGRAM_BY_NAME[name.toLowerCase()] ?? null;
+  if (!program) return { error: '모르는 프로그램 이름이에요 (# 예배 261202 / # 세미나 261202 / # 밀크 1화)' };
+  const raw = rest.join('');
+  if (!raw) return { error: `회차가 없어요 — 프로그램 뒤에 ${setRule(program)}를 적어 주세요 (예: # ${name} ${program === 'milk' ? '1화' : '261202'})` };
+  const setLabel = normalizeSet(program, raw);
+  if (!setLabel) return { error: `회차 "${raw}"를 알 수 없어요 — ${setRule(program)}` };
+  return { program, setLabel };
 }
 
 /**
  * 한 구절의 내용 검사 (미리보기 표에서 고칠 때도 씀). 문제가 없으면 null, 있으면 이유 문자열
- * v = { program, reference, body, blankWord, blankWrong[] }
+ * v = { program, setLabel, reference, body, blankWord, blankWrong[] }
  */
 export function verseProblem(v) {
   if (!PROGRAM_NAMES[v.program]) return '프로그램이 없어요 (예배·세미나·밀크)';
+  if (normalizeSet(v.program, v.setLabel) !== v.setLabel) return `회차가 잘못됐어요 — ${setRule(v.program)}`;
   if (!v.reference) return '장절이 비어 있어요';
   if (v.reference.length > LIMITS.referenceMax) return `장절이 너무 길어요 (${LIMITS.referenceMax}자까지)`;
   if (!v.body) return '본문이 비어 있어요';
@@ -41,12 +51,12 @@ export const splitWords = text => String(text ?? '').split(/[,，、]/).map(s =>
 
 /**
  * 텍스트 전체 해석
- * 반환 { rows: [{ line, program, reference, body, blankWord, blankWrong, problem }], errors: [{ line, text, reason }] }
+ * 반환 { rows: [{ line, program, setLabel, reference, body, blankWord, blankWrong, problem }], errors: [{ line, text, reason }] }
  */
 export function parseVerseText(text) {
   const rows = [], errors = [];
-  const seen = new Map();   // "program|장절" → 처음 나온 줄 번호 (같은 파일 안 중복 검사)
-  let program = null;
+  const seen = new Map();   // "program|회차|장절" → 처음 나온 줄 번호 (같은 파일 안 중복 검사)
+  let program = null, setLabel = null;
   const lines = String(text).replace(/^﻿/, '').split(/\r?\n/);
   lines.forEach((raw, i) => {
     const line = i + 1;
@@ -54,11 +64,13 @@ export function parseVerseText(text) {
     if (!s) return;
     const err = reason => errors.push({ line, text: s, reason });
     if (s.startsWith('#')) {
-      program = programFromHeading(s);
-      if (!program) err(`모르는 프로그램 이름이에요 (# 예배 / # 세미나 / # 밀크)`);
+      const h = parseHeading(s);
+      program = h.program ?? null;
+      setLabel = h.setLabel ?? null;
+      if (h.error) err(h.error);
       return;
     }
-    if (!program) return err('위에 "# 세미나" 같은 프로그램 줄이 먼저 있어야 해요');
+    if (!program) return err('위에 "# 예배 261202" 같은 프로그램·회차 줄이 먼저 있어야 해요');
     const parts = s.split('|').map(p => p.trim());
     if (parts.length !== 2 && parts.length !== 4) {
       return err(parts.length === 1 ? '"장절 | 본문" 형식이 아니에요 (| 가 없어요)'
@@ -66,13 +78,14 @@ export function parseVerseText(text) {
     }
     const v = {
       program,
+      setLabel,
       reference: parts[0].replace(/\s+/g, ' '),
       body: parts[1],
       blankWord: parts[2] || null,
       blankWrong: parts.length === 4 ? splitWords(parts[3]) : null,
     };
     if (v.blankWrong && !v.blankWrong.length) v.blankWrong = null;
-    const key = program + '|' + v.reference;
+    const key = program + '|' + setLabel + '|' + v.reference;
     const problem = verseProblem(v) ?? (seen.has(key) ? `같은 장절이 ${seen.get(key)}번째 줄에도 있어요` : null);
     if (!seen.has(key)) seen.set(key, line);
     rows.push({ line, ...v, problem });

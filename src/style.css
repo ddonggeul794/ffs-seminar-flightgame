@@ -187,3 +187,5 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 .link.danger { color: #c0392b; }
 #vMsg { min-height: 20px; }
 #programNote { font-size: 13px; margin-top: 4px; min-height: 0; }
+.setRow { margin-top: 8px; font-size: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#setSelect { font: inherit; font-size: 15px; padding: 6px 8px; border: 1px solid #ccd; border-radius: 8px; min-width: 200px; }

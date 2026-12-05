@@ -3,8 +3,9 @@
 // ※ 본문은 흐름 확인용 예시 문장이다. 실제 출제 본문(표준킹제임스성경)은 운영자가 입력한다 — 성경 전문을 앱에 넣지 않음
 // blankWord는 본문에 정확히 한 번 나오는 낱말로 고름 (첫 번째로 나오는 곳을 빈칸으로 만듦)
 
+// 오프라인 모드용 예시라 회차는 하나씩 (예배·세미나 261201, 밀크 1화)
 const v = (program, reference, body, blankWord = null, blankWrong = null) =>
-  ({ program, reference, body, blankWord, blankWrong, active: true });
+  ({ program, setLabel: program === 'milk' ? '1' : '261201', reference, body, blankWord, blankWrong, active: true });
 
 export const SAMPLE_VERSES = [
   // ---- 예배 ----
@@ -31,8 +32,3 @@ export const SAMPLE_VERSES = [
   v('milk', '데살로니가전서 5:16-18', '항상 기뻐하라. 쉬지 말고 기도하라. 모든 일에 감사하라', '감사하라', ['노래하라', '일하라', '참으라']),
   v('milk', '마태복음 5:14', '너희는 세상의 빛이라. 산 위에 세운 도시는 숨겨질 수 없느니라', '빛이라', ['소금이라', '별이라', '등불이라']),
 ];
-
-/** 프로그램의 출제 켜짐 구절 */
-export function activeVerses(program) {
-  return SAMPLE_VERSES.filter(x => x.program === program && x.active);
-}

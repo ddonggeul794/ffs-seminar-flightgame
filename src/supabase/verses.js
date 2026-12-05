@@ -3,18 +3,34 @@
 // 서버 설정이 없으면(오프라인 모드) 코드에 넣어 둔 예시 구절을 씀
 import { supabase } from './client.js';
 import { SAMPLE_VERSES } from '../quiz/verses.js';
+import { sortSets, defaultSet } from '../quiz/verseSets.js';
+import gameplay from '../../config/gameplay.json';
 
 let cache = null;          // 서버에서 읽은 출제 켜짐 구절 (게임용 모양) | null = 아직 안 읽음
 let loadError = null;
 
 // DB 줄 → 게임에서 쓰는 모양
-const toGame = r => ({ id: r.id, program: r.program, reference: r.reference, body: r.body,
+const toGame = r => ({ id: r.id, program: r.program, setLabel: r.set_label, reference: r.reference, body: r.body,
   blankWord: r.blank_word, blankWrong: r.blank_wrong, active: r.active });
 
-/** 게임용: 프로그램의 출제 켜짐 구절 */
-export function activeVerses(program) {
-  if (!supabase) return SAMPLE_VERSES.filter(v => v.program === program && v.active);
-  return (cache ?? []).filter(v => v.program === program && v.active);
+/** 게임용: 프로그램(+회차)의 출제 켜짐 구절. setLabel을 안 주면 프로그램 전체 */
+export function activeVerses(program, setLabel) {
+  const list = supabase ? (cache ?? []) : SAMPLE_VERSES;
+  return list.filter(v => v.program === program && v.active && (setLabel == null || v.setLabel === setLabel));
+}
+
+/** 게임용: 프로그램의 회차 목록 [{ label, count, usable }] (표시 순서) */
+export function verseSets(program) {
+  const all = activeVerses(program);
+  return sortSets(program, all.map(v => v.setLabel)).map(label => {
+    const count = all.filter(v => v.setLabel === label).length;
+    return { label, count, usable: count >= gameplay.quiz.minVerses };
+  });
+}
+
+/** 게임용: 기본 회차 (예배·세미나 = 오늘 이전 가장 최근 날짜, 밀크 = 1화). 고를 수 있는 회차가 없으면 null */
+export function defaultVerseSet(program) {
+  return defaultSet(program, verseSets(program).filter(s => s.usable).map(s => s.label));
 }
 /** 아직 읽는 중인가 / 읽기 실패 문구 */
 export const versesLoading = () => !!supabase && cache === null && !loadError;
@@ -33,13 +49,13 @@ export async function loadVerses() {
 
 /** 모든 구절 (꺼진 것 포함), 프로그램·장절 순 */
 export async function fetchAllVerses() {
-  const { data, error } = await supabase.from('verses').select('*').order('program').order('created_at');
+  const { data, error } = await supabase.from('verses').select('*').order('program').order('set_label').order('created_at');
   if (error) throw new Error('구절 목록을 불러오지 못했어요: ' + error.message);
   return data;
 }
 
 const toDb = v => ({
-  program: v.program, reference: v.reference, body: v.body,
+  program: v.program, set_label: v.setLabel, reference: v.reference, body: v.body,
   blank_word: v.blankWord || null, blank_wrong: v.blankWord ? v.blankWrong : null,
 });
 
@@ -48,7 +64,7 @@ export async function saveVerses(list) {
   if (!list.length) return;
   const now = new Date().toISOString();
   const { error } = await supabase.from('verses')
-    .upsert(list.map(v => ({ ...toDb(v), updated_at: now })), { onConflict: 'program,reference' });   // 새 구절은 출제 켜짐(기본값), 덮어쓴 구절은 켜짐/꺼짐 그대로
+    .upsert(list.map(v => ({ ...toDb(v), updated_at: now })), { onConflict: 'program,set_label,reference' });   // 새 구절은 출제 켜짐(기본값), 덮어쓴 구절은 켜짐/꺼짐 그대로
   if (error) throw new Error(permissionText(error) ?? '저장 실패: ' + error.message);
 }
 
@@ -59,7 +75,7 @@ export async function updateVerse(id, patch) {
   if ('body' in patch) Object.assign(row, toDb(patch));
   const { data, error } = await supabase.from('verses').update(row).eq('id', id).select('id');
   if (!error && !data?.length) throw new Error('운영자만 구절을 바꿀 수 있어요');   // RLS에 막히면 오류 없이 0줄
-  if (error) throw new Error(permissionText(error) ?? (/duplicate key/.test(error.message) ? '같은 프로그램에 같은 장절이 이미 있어요' : '수정 실패: ' + error.message));
+  if (error) throw new Error(permissionText(error) ?? (/duplicate key/.test(error.message) ? '같은 회차에 같은 장절이 이미 있어요' : '수정 실패: ' + error.message));
 }
 
 export async function deleteVerse(id) {

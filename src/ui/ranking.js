@@ -1,6 +1,7 @@
 // 기록 순위 탭 (명세 8장, 11장): 경로 선택 + 프로그램 구분. 사용자당 최고 기록 1개, 게스트 제외. 내 기록 전체 내역
 import { destinations, isOpen } from '../game/world.js';
 import { fetchLeaderboard, fetchMyRuns } from '../supabase/records.js';
+import { setName } from '../quiz/verseSets.js';
 
 const PROGRAMS = { worship: '예배', seminar: '세미나', milk: '밀크' };
 
@@ -23,6 +24,7 @@ export function createRanking({ fmtTime }) {
   const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const date = iso => new Date(iso).toLocaleDateString('ko-KR', { year: '2-digit', month: 'numeric', day: 'numeric' });
   const routeName = id => destinations.find(d => d.id === id)?.name ?? id;
+  const setText = r => r.verse_set ? setName(r.program, r.verse_set) : '-';
 
   async function refresh() {
     routeSel.value = state.route;
@@ -40,13 +42,13 @@ export function createRanking({ fmtTime }) {
       return;
     }
     if (state.view === 'board') {
-      body.innerHTML = `<table><tr><th>순위</th><th>닉네임</th><th>기록</th><th>퀴즈</th><th>프로그램</th><th>비행기</th><th>날짜</th></tr>${
+      body.innerHTML = `<table><tr><th>순위</th><th>닉네임</th><th>기록</th><th>퀴즈</th><th>프로그램</th><th>회차</th><th>비행기</th><th>날짜</th></tr>${
         res.rows.map(r => `<tr class="${r.is_me ? 'me' : ''}"><td>${r.rank}</td><td>${esc(r.nickname)}${r.is_me ? ' (나)' : ''}</td>
-          <td>${fmtTime(r.time_ms)}</td><td>${r.quiz_correct}/${r.quiz_total}</td><td>${PROGRAMS[r.program]}</td>
+          <td>${fmtTime(r.time_ms)}</td><td>${r.quiz_correct}/${r.quiz_total}</td><td>${PROGRAMS[r.program]}</td><td>${setText(r)}</td>
           <td>${esc(r.plane_model ?? '기본')}</td><td>${date(r.created_at)}</td></tr>`).join('')}</table>`;
     } else {
-      body.innerHTML = `<table><tr><th>날짜</th><th>경로</th><th>프로그램</th><th>기록</th><th>퀴즈</th><th>조작</th></tr>${
-        res.rows.map(r => `<tr><td>${date(r.created_at)}</td><td>서울 → ${esc(routeName(r.route))}</td><td>${PROGRAMS[r.program]}</td>
+      body.innerHTML = `<table><tr><th>날짜</th><th>경로</th><th>프로그램</th><th>회차</th><th>기록</th><th>퀴즈</th><th>조작</th></tr>${
+        res.rows.map(r => `<tr><td>${date(r.created_at)}</td><td>서울 → ${esc(routeName(r.route))}</td><td>${PROGRAMS[r.program]}</td><td>${setText(r)}</td>
           <td>${fmtTime(r.time_ms)}</td><td>${r.quiz_correct}/${r.quiz_total}</td><td>${r.input_mode === 'phone' ? '📱' : '⌨'}</td></tr>`).join('')}</table>`;
     }
   }

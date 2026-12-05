@@ -1,6 +1,6 @@
 // 기록 저장 Edge Function (명세 8장 "기록 검증"): 로그인한 사용자의 착륙 기록을 최소 검증한 뒤 runs에 넣는다
 // 완벽한 부정 방지가 목표는 아님 — 목표 시간 대비 비정상적으로 빠른 기록과 계산이 안 맞는 기록만 거부
-// 배포: npx supabase functions deploy submit-run --project-ref <프로젝트 ref>
+// 배포: npx supabase functions deploy submit-run --use-api --remote=<프로젝트 ref>
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import config from './config.json' with { type: 'json' };
 
@@ -35,6 +35,8 @@ Deno.serve(async req => {
   if (!isInt(b.quizTotal, 0, 10000) || !isInt(b.quizCorrect, 0, b.quizTotal as number)) return json({ error: '퀴즈 수가 이상해요' }, 400);
   if (!isInt(b.timeMs, 1, 24 * 3600 * 1000) || !isInt(b.rawTimeMs, 1, 24 * 3600 * 1000)) return json({ error: '시간이 이상해요' }, 400);
   if (b.inputMode !== 'phone' && b.inputMode !== 'keyboard') return json({ error: '조작 방식이 이상해요' }, 400);
+  // 구절 회차 (참고·표시용, 예배·세미나 '261202' / 밀크 '1'). 없거나 이상하면 비워 둠
+  const verseSet = typeof b.verseSet === 'string' && /^\d{1,6}$/.test(b.verseSet) ? b.verseSet : null;
 
   // 기록 = 실제 비행 시간 − 정답 보너스 (0 아래로는 안 내려감)
   const expected = Math.max(0, (b.rawTimeMs as number) - (b.quizCorrect as number) * config.correctTimeBonusS * 1000);
@@ -55,6 +57,7 @@ Deno.serve(async req => {
     quiz_correct: b.quizCorrect,
     quiz_total: b.quizTotal,
     input_mode: b.inputMode,
+    verse_set: verseSet,
     plane_model: profile?.plane_model ?? null,
     plane_color: profile?.plane_color ?? null,
   });

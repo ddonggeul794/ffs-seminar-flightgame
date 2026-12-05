@@ -23,7 +23,7 @@ export async function loadMyBests() {
 }
 
 /**
- * 착륙 기록 저장. run 정보: { route, program, timeMs, rawTimeMs, quizCorrect, quizTotal, inputMode }
+ * 착륙 기록 저장. run 정보: { route, program, verseSet, timeMs, rawTimeMs, quizCorrect, quizTotal, inputMode }
  * 반환: { ok, isBest, prevBestMs, rank, guest, offline?, error? }
  */
 export async function saveRun(r) {
@@ -59,7 +59,7 @@ export async function fetchLeaderboard(route, program) {
 export async function fetchMyRuns(limit = 100) {
   if (!online()) return { error: '로그인하면 내 기록을 볼 수 있어요' };
   const { data, error } = await supabase.from('runs')
-    .select('route, program, time_ms, raw_time_ms, quiz_correct, quiz_total, input_mode, created_at')
+    .select('route, program, verse_set, time_ms, raw_time_ms, quiz_correct, quiz_total, input_mode, created_at')
     .eq('user_id', account.user.id).order('created_at', { ascending: false }).limit(limit);
   return error ? { error: error.message } : { rows: data };
 }
