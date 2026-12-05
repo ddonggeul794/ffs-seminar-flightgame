@@ -10,3 +10,4 @@ server/certs/
 __pycache__/
 # Supabase CLI 임시 파일
 supabase/.temp/
+data/verses/

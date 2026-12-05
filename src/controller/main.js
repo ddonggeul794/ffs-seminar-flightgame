@@ -2,15 +2,21 @@
 import Peer from 'peerjs';
 import { createTilt, applyDeadzone, screenAngle } from './tilt.js';
 import { PROTOCOL_VERSION, CONNECT_OPTIONS, normalizeRoomCode, roomPeerId } from '../net/protocol.js';
+import { createPhoneLobby } from './lobby.js';
 import gameplay from '../../config/gameplay.json';
 
 const P = gameplay.phone;
 const $ = id => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const params = new URLSearchParams(location.search);
+// 같이 하기 방 QR로 열렸나 (controller.html?room=코드&multi=1). 멀티면 hello 대신 join, 로비 화면 (lobby.js)
+const MULTI = params.get('multi') === '1';
+let lobby = null;
 
 const state = {
   started: false, startedAt: 0,
-  code: normalizeRoomCode(new URLSearchParams(location.search).get('room')),
+  code: normalizeRoomCode(params.get('room')),
+  wantConn: false,             // PC 방에 붙어 있어야 하나 (같이 하기에서 나가면 false → 재접속 안 함)
   throttle: 0,                 // 0~1
   roll: 0, pitch: 0,           // 저역통과 필터를 거친 기울기 [°]
   seq: 0,
@@ -34,6 +40,7 @@ let peer = null, conn = null, retryTimer = null;
 
 function connect() {
   clearTimeout(retryTimer);
+  state.wantConn = true;
   if (!peer || peer.destroyed) {
     peer = new Peer();
     peer.on('open', openConnection);
@@ -56,7 +63,7 @@ function openConnection() {
   c.on('open', () => {
     state.connError = '';
     state.lastPong = performance.now();
-    send({ t: 'hello', v: PROTOCOL_VERSION });
+    if (lobby) lobby.onOpen(); else send({ t: 'hello', v: PROTOCOL_VERSION });
     sendPing();
   });
   c.on('data', onMessage);
@@ -66,7 +73,19 @@ function openConnection() {
 
 function scheduleRetry() {
   clearTimeout(retryTimer);
+  if (!state.wantConn) return;
   retryTimer = setTimeout(connect, P.reconnectMs);
+}
+
+// 연결 끊고 다시 붙지 않음 (같이 하기에서 나가기·방 꽉 참 등)
+function disconnect() {
+  state.wantConn = false;
+  clearTimeout(retryTimer);
+  const c = conn;
+  conn = null;
+  state.rtt = null;
+  state.phase = '';
+  c?.close();
 }
 
 function send(msg) {
@@ -75,7 +94,12 @@ function send(msg) {
 
 function onMessage(msg) {
   if (!msg || typeof msg !== 'object') return;
+  if (lobby?.handle(msg)) return;
   switch (msg.t) {
+    case 'hello':
+      // 싱글 화면에서 같이 하기 방 코드를 친 경우 → 멀티 화면으로 다시 열기
+      if (msg.multi && !lobby) location.replace(`${location.pathname}?room=${encodeURIComponent(state.code)}&multi=1`);
+      break;
     case 'pong':
       if (typeof msg.ts === 'number') {
         state.rtt = Math.round(performance.now() - msg.ts);   // 왕복 지연 = 지금 - 보낸 시각
@@ -252,20 +276,26 @@ $('startBtn').onclick = async () => {
   const code = normalizeRoomCode($('codeInput').value);
   if (!code) { $('codeInput').focus(); return; }
   state.code = code;
+  await prepareDevice();
+  connect();
+};
 
+// 버튼을 누른 순간 불러야 하는 것들: 전체화면 → 가로 고정 → 센서 → 화면 꺼짐 방지 (같이 하기는 참가 버튼에서)
+async function prepareDevice() {
   await enterFullscreenLandscape();
   // iOS 사파리는 센서 권한을 따로 물어야 함 (안드로이드 크롬에는 이 함수가 없음)
   if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
     try { await DeviceOrientationEvent.requestPermission(); } catch {}
   }
-  tilt.start();
-  requestWakeLock();
-  state.started = true;
-  state.startedAt = performance.now();
+  if (!state.started) {
+    tilt.start();
+    state.started = true;
+    state.startedAt = performance.now();
+  }
+  if (!wakeLock) requestWakeLock();
   document.body.classList.add('started');
   $('startScreen').style.display = 'none';
-  connect();
-};
+}
 
 async function enterFullscreenLandscape() {
   try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {}
@@ -292,7 +322,7 @@ async function requestWakeLock() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !state.started) return;
   if (!wakeLock) requestWakeLock();
-  if (!conn || !conn.open) connect();   // 백그라운드에 있다 돌아오면 바로 재접속
+  if (state.wantConn && (!conn || !conn.open)) connect();   // 백그라운드에 있다 돌아오면 바로 재접속
 });
 
 // =====================================================================
@@ -307,6 +337,10 @@ function draw() {
   $('connText').textContent = connected ? `연결됨 (${state.code})` : (state.connError || '연결 중...');
   $('latency').textContent = `지연 ${state.rtt ?? '--'} ms`;
   $('phaseText').textContent = connected ? (PHASE_LABEL[state.phase] ?? '') : '';
+  if (lobby) {
+    lobby.draw(connected, state.phase);
+    if (!connected) lobby.setConnText(state.connError || 'PC에 연결 중...');
+  }
 
   $('throttleFill').style.height = state.throttle * 100 + '%';
   $('throttleValue').textContent = Math.round(state.throttle * 100) + '%';
@@ -339,5 +373,13 @@ function draw() {
   }
 
   requestAnimationFrame(draw);
+}
+
+// 같이 하기: 참가 화면부터 (방 코드가 있을 때만. 없으면 싱글처럼 코드를 쳐서 들어오고, PC가 멀티 방이라고 알려 주면 다시 열림)
+if (MULTI && state.code) {
+  lobby = createPhoneLobby({
+    code: state.code, prepareDevice, connect, disconnect, send,
+    zero: () => { tilt.zero(); state.roll = state.pitch = 0; send({ t: 'zero' }); },
+  });
 }
 requestAnimationFrame(draw);

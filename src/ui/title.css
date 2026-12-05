@@ -17,7 +17,7 @@
 #titleScreen.hidden { display: none; }
 
 /* 크림색 글자 + 두꺼운 갈색 외곽선 + 아래로 떨어지는 진한 그림자 */
-.tsWord, .tsBadgeTxt, .tsGo {
+.tsWord, .tsBadgeTxt, .tsBtn {
   color: var(--cream);
   -webkit-text-stroke: calc(var(--u) * 1.05) var(--brown);
   paint-order: stroke fill;
@@ -115,32 +115,41 @@
 .tsSub::before { right: calc(100% + var(--u) * .8); transform: skewY(-12deg); }
 .tsSub::after  { left: calc(100% + var(--u) * .8); transform: skewY(12deg); }
 
-/* ---- 이륙 준비! 버튼 ---- */
-.tsGo {
-  margin-top: auto; cursor: pointer; font-family: inherit;
+/* ---- 버튼: 싱글플레이(주황) · 멀티플레이(파랑) · 순위(위 오른쪽, 초록). 모양은 같고 색만 --hi/--mid/--lo/--edge로 ---- */
+.tsBtns { margin-top: auto; display: flex; gap: calc(var(--u) * 3); }
+.tsBtn {
+  --hi: #ffb347; --mid: #ff8a1f; --lo: #ef620c; --edge: #5e260a;
+  cursor: pointer; font-family: inherit;
   font-size: calc(var(--u) * 3.8); line-height: 1;
-  padding: calc(var(--u) * 1.5) calc(var(--u) * 5.2) calc(var(--u) * 1.7);
+  padding: calc(var(--u) * 1.5) calc(var(--u) * 4.2) calc(var(--u) * 1.7);
   -webkit-text-stroke-width: calc(var(--u) * .7);
   text-shadow: 0 calc(var(--u) * .3) 0 var(--brownDeep);
-  border: calc(var(--u) * .45) solid #5e260a; border-radius: 999px;
-  background: linear-gradient(180deg, #ffb347 0%, #ff8a1f 50%, #ef620c 100%);
+  border: calc(var(--u) * .45) solid var(--edge); border-radius: 999px;
+  background: linear-gradient(180deg, var(--hi) 0%, var(--mid) 50%, var(--lo) 100%);
   box-shadow:
     inset 0 calc(var(--u) * .45) 0 rgba(255, 255, 255, .45),
-    inset 0 calc(var(--u) * -.6) 0 rgba(150, 50, 0, .3),
-    0 calc(var(--u) * .6) 0 #5e260a,
+    inset 0 calc(var(--u) * -.6) 0 rgba(0, 0, 0, .18),
+    0 calc(var(--u) * .6) 0 var(--edge),
     0 calc(var(--u) * 1) calc(var(--u) * 1.3) rgba(60, 25, 0, .35);
   transition: transform .12s ease, filter .12s ease, box-shadow .12s ease;
 }
-.tsGo:hover { transform: translateY(calc(var(--u) * -.2)) scale(1.03); filter: brightness(1.07); }
-.tsGo:active {
-  transform: translateY(calc(var(--u) * .45)) scale(.99); filter: brightness(.97);
-  box-shadow: inset 0 calc(var(--u) * .45) 0 rgba(255, 255, 255, .35), inset 0 calc(var(--u) * -.4) 0 rgba(150, 50, 0, .3),
-              0 calc(var(--u) * .15) 0 #5e260a, 0 calc(var(--u) * .3) calc(var(--u) * .5) rgba(60, 25, 0, .3);
+.tsMulti { --hi: #7fd0ff; --mid: #3a9bff; --lo: #1f6fe0; --edge: #12306b; -webkit-text-stroke-color: #12306b; }
+.tsRank {
+  --hi: #a6ec5f; --mid: #6cc93f; --lo: #2fa834; --edge: #1d4d12; -webkit-text-stroke-color: #1d4d12;
+  position: absolute; top: calc(var(--u) * 2.2); right: calc(var(--u) * 2.6);
+  font-size: calc(var(--u) * 2.6); padding: calc(var(--u) * 1) calc(var(--u) * 2.8) calc(var(--u) * 1.2);
+  -webkit-text-stroke-width: calc(var(--u) * .55);
 }
-.tsGo:focus-visible { outline: calc(var(--u) * .4) solid #fff; outline-offset: calc(var(--u) * .4); }
+.tsBtn:hover { transform: translateY(calc(var(--u) * -.2)) scale(1.03); filter: brightness(1.07); }
+.tsBtn:active {
+  transform: translateY(calc(var(--u) * .45)) scale(.99); filter: brightness(.97);
+  box-shadow: inset 0 calc(var(--u) * .45) 0 rgba(255, 255, 255, .35), inset 0 calc(var(--u) * -.4) 0 rgba(0, 0, 0, .18),
+              0 calc(var(--u) * .15) 0 var(--edge), 0 calc(var(--u) * .3) calc(var(--u) * .5) rgba(60, 25, 0, .3);
+}
+.tsBtn:focus-visible { outline: calc(var(--u) * .4) solid #fff; outline-offset: calc(var(--u) * .4); }
 
 /* 움직임 줄이기: 배지는 JS가 애니메이션 없이 바꾸고, 깜빡임·버튼 움직임도 끔 */
 @media (prefers-reduced-motion: reduce) {
   .tsBadge.pop, .tsBlink { animation: none; }
-  .tsGo, .tsGo:hover, .tsGo:active { transition: none; transform: none; }
+  .tsBtn, .tsBtn:hover, .tsBtn:active { transition: none; transform: none; }
 }

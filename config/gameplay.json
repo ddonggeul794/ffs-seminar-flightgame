@@ -19,6 +19,11 @@
     "planeGroundYM": 1,
     "stallWarnMarginMps": 4
   },
+  "sim": {
+    "_설명": "물리는 화면 프레임과 따로 고정 간격으로 돌림 (프레임이 떨어져도 비행 거리가 실제 시간과 같게). fixedStepS = 1/120초. maxFrameS보다 긴 프레임(탭 전환 등)은 그만큼만 따라잡음",
+    "fixedStepS": 0.008333333333333333,
+    "maxFrameS": 0.1
+  },
   "world": {
     "_설명": "목적지 거리 계산과 화면 거리",
     "cruiseSpeedMps": 96,
@@ -281,5 +286,15 @@
       "worship": { "label": "예배", "top": "#7fd0ff", "bottom": "#1f7ce6", "rim": "#52b4ff" },
       "milk": { "label": "밀크", "top": "#a6ec5f", "bottom": "#2fa834", "rim": "#7ad64a" }
     }
+  },
+  "multi": {
+    "_설명": "멀티플레이 전용 값 (docs/MULTIPLAYER_SPEC.md). slotColors = P1~P4 자리 색. 데이터 채널이 메시지를 잃을 수 있어 로비 상태는 resendMs마다 다시 보냄. offlineAfterMs 동안 폰 메시지가 없으면 PC 자리 칸에 '연결 끊김'",
+    "maxPlayers": 4,
+    "minPlayers": 2,
+    "slotColors": ["#ef4444", "#3b82f6", "#22c55e", "#f59e0b"],
+    "slotNames": ["빨강", "파랑", "초록", "노랑"],
+    "resendMs": 1000,
+    "offlineAfterMs": 3000,
+    "nicknameMaxLen": 20
   }
 }

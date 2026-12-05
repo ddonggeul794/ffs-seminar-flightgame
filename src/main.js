@@ -1,8 +1,10 @@
 // PC 게임 진입점: 플레이 방법 선택 → 코스 선택 → 비행(고리 → 퀴즈 → 부스터) → 결과
 import qrcode from 'qrcode-generator';
 import { createScene } from './game/scene.js';
-import { createFlightState, maxSpeedAt } from './game/flight.js';
-import { createRun, startRun, stepRun, elapsedMs, rawElapsedMs, destinationOf, recordQuizAnswer, startQuizEffect, boostMul, boostCountAfterCorrect, pauseTimer, resumeTimer } from './game/run.js';
+import { maxSpeedAt } from './game/flight.js';
+import { startRun, stepRun, elapsedMs, rawElapsedMs, destinationOf, recordQuizAnswer, startQuizEffect, boostMul, boostCountAfterCorrect, pauseTimer, resumeTimer } from './game/run.js';
+import { createPlayer, resetPlayerQuiz, syncPose } from './game/player.js';
+import { createFixedStep, capturePose, lerpPose } from './game/loop.js';
 import { ringsWithin } from './game/rings.js';
 import { activeVerses, loadVerses, versesLoading, versesError, verseSets, defaultVerseSet, verseSetTitle } from './supabase/verses.js';
 import { setName } from './quiz/verseSets.js';
@@ -15,6 +17,8 @@ import { nearestBuilding } from './game/collision.js';
 import { createRadar } from './ui/radar.js';
 import { KeyboardInput } from './input/KeyboardInput.js';
 import { PhoneInput } from './input/PhoneInput.js';
+import { MultiRoom } from './net/MultiRoom.js';
+import { createLobby } from './ui/lobby.js';
 import { supabase } from './supabase/client.js';
 import { account, initAccount, signOut, updateNickname } from './supabase/account.js';
 import { getBest, saveRun, loadMyBests } from './supabase/records.js';
@@ -52,23 +56,27 @@ export function fmtTime(ms, cs = true) {
 
 // ---------------------------------------------------------------------
 // 게임 상태와 루프
+// 상태는 플레이어 배열 (멀티 명세 M0). 싱글 = 1명. 퀴즈·상태 메시지는 입력 모드와 상관없이 폰으로 (link)
+// PC 화면(HUD·메뉴·결과)은 me() = P1 기준 (화면 분할은 M2)
 // ---------------------------------------------------------------------
 const view = createScene(document.body);
-const flight = createFlightState();
-const run = createRun();
+const players = [createPlayer({ slot: 1, link: phone })];
+const me = () => players[0];
+const sim = createFixedStep(gameplay.sim);
 let paused = true;            // 메뉴가 열려 있으면 물리 정지 (타이머는 계속 흐름)
-let lastPhase = null;
-view.snapCamera(flight);
+view.snapCamera(me().flight);
 
 let lastTime = performance.now();
 requestAnimationFrame(frame);
 
 function frame(now) {
-  const dt = Math.min((now - lastTime) / 1000, 0.05);   // 탭 전환 등으로 dt가 튀지 않게 [s]
+  const frameS = Math.max(0, (now - lastTime) / 1000);
+  const dt = Math.min(frameS, 0.05);   // 입력·화면 효과용 (탭 전환 등으로 dt가 튀지 않게) [s]
   lastTime = now;
 
   for (const src of Object.values(sources)) src.update(dt);
-  const input = mode ? sources[mode] : null;
+  const p = me(), { run } = p;
+  const input = p.input;
 
   // 다시 시작: 폰은 폰 안에서 한 번 더 확인하고 보냄. 키보드 R은 비행 중이면 두 번 눌러야 함
   const phoneRestart = phone.takeRestart(), keyRestart = keyboardRestart(keyboard.takeRestart(), now);
@@ -77,39 +85,52 @@ function frame(now) {
   const kbAnswer = keyboard.takeQuizAnswer();
   const phoneAnswerId = phone.quizAnswerId, phoneAnswer = phone.takeQuizAnswer();
 
-  if (!paused && input && run.destId) {
+  const live = !paused && !!input && !!run.destId;
+  if (live) {
     if (restartReq) restartRun();
+    const quiz = p.quiz.active;
     if (quiz) {
-      // 퀴즈 중: 비행(물리)은 멈추고 타이머만 흐름
+      // 퀴즈 중: 그 사람 비행(물리)은 멈추고 타이머만 흐름
       if (quiz.stage === 'question') {
-        if (kbAnswer != null) answerQuiz(kbAnswer);
-        else if (phoneAnswer != null && phoneAnswerId === quiz.id) answerQuiz(phoneAnswer);
+        if (kbAnswer != null) answerQuiz(p, kbAnswer);
+        else if (phoneAnswer != null && phoneAnswerId === quiz.id) answerQuiz(p, phoneAnswer);
       }
-      stepQuiz(now);
-    } else {
-      const wasAir = !flight.onGround, boostsBefore = run.boosts.length;
-      const ev = stepRun(run, flight, input, dt, now);
-      if (wasAir && flight.onGround && ev !== 'crash') sfx.touchdown();
-      if (run.boosts.length < boostsBefore && !run.slow) { sfx.boostEnd(); sources[mode].notify({ t: 'vibrate', pattern: [30] }); }   // 부스터 하나가 끝남
-      if (ev === 'crash') onCrash();
-      else if (ev === 'landed') onLanded();
-      else if (ev === 'ring') {
-        sfx.ring();
-        view.ringBurst(run.lastRing);
-        if (upcoming) startQuiz(now);   // 구절이 없으면(upcoming 없음) 고리만 통과
-      }
+      stepQuiz(p, now);
     }
   }
-  // 엔진 소리·부스터 효과 (메뉴·퀴즈 중·끝난 뒤엔 엔진 끔)
-  const flyingNow = !paused && !quiz && !!input && ['ready', 'flying', 'rollout'].includes(run.phase);
-  updateEngine(flyingNow, input?.throttle ?? 0, flight.speed, run.boosts.length > 0);
-  view.setEffects({ boosts: run.destId ? run.boosts.length : 0, slow: !!(run.destId && run.slow) });
-  sendPhaseIfChanged(now);
-  if (!paused && run.destId) sendNextQuiz(now);
+  // 물리: 화면 프레임과 따로 고정 간격으로 (퀴즈 중인 플레이어는 건너뜀)
+  const alpha = sim.advance(live ? frameS : 0, h => { for (const pl of players) stepPlayer(pl, h, now); });
 
-  view.render(flight, dt, !paused);
+  // 엔진 소리·부스터 효과 (메뉴·퀴즈 중·끝난 뒤엔 엔진 끔)
+  const flyingNow = !paused && !p.quiz.active && !!input && ['ready', 'flying', 'rollout'].includes(run.phase);
+  updateEngine(flyingNow, input?.throttle ?? 0, p.flight.speed, run.boosts.length > 0);
+  view.setEffects({ boosts: run.destId ? run.boosts.length : 0, slow: !!(run.destId && run.slow) });
+  for (const pl of players) {
+    sendPhaseIfChanged(pl, now);
+    if (!paused && pl.run.destId) sendNextQuiz(pl, now);
+  }
+
+  view.render(lerpPose(p.prevPose, p.flight, alpha, p.pose), dt, !paused);
   drawHUD(input, now);
   requestAnimationFrame(frame);
+}
+
+// 물리 한 단계 (고정 간격 h [s]). 먼저 지금 자세를 직전 자세로 저장 (움직이지 않는 플레이어도 → 화면이 떨리지 않게)
+function stepPlayer(p, h, now) {
+  const { run, flight } = p;
+  capturePose(flight, p.prevPose);
+  if (paused || !p.input || !run.destId || p.quiz.active) return;
+  const wasAir = !flight.onGround, boostsBefore = run.boosts.length;
+  const ev = stepRun(run, flight, p.input, h, now);
+  if (wasAir && flight.onGround && ev !== 'crash') sfx.touchdown();
+  if (run.boosts.length < boostsBefore && !run.slow) { sfx.boostEnd(); p.input.notify({ t: 'vibrate', pattern: [30] }); }   // 부스터 하나가 끝남
+  if (ev === 'crash') onCrash(p);
+  else if (ev === 'landed') onLanded(p);
+  else if (ev === 'ring') {
+    sfx.ring();
+    view.ringBurst(run.lastRing);
+    if (p.quiz.upcoming) startQuiz(p, now);   // 구절이 없으면(upcoming 없음) 고리만 통과
+  }
 }
 
 // 기록이 흐르는 중(비행·활주)에 R을 누르면 확인 문구를 띄우고, 3초 안에 R을 한 번 더 눌러야 실제로 다시 시작
@@ -117,46 +138,48 @@ function frame(now) {
 let restartConfirmUntil = 0;
 function keyboardRestart(pressed, now) {
   if (!pressed) return false;
-  if (!['flying', 'rollout'].includes(run.phase) || now < restartConfirmUntil) { restartConfirmUntil = 0; return true; }
+  if (!['flying', 'rollout'].includes(me().run.phase) || now < restartConfirmUntil) { restartConfirmUntil = 0; return true; }
   restartConfirmUntil = now + 3000;
   return false;
 }
 addEventListener('keydown', e => { if (!gameplay.keyboard.restart.includes(e.code)) restartConfirmUntil = 0; });
 
 function restartRun() {
+  const { run } = me();
   beginRun(run.destId, run.program, run.verseSet);
   $('result').classList.add('hidden');
 }
 
 // 새 판 준비 (비행 시작·다시 시작 공통)
 function beginRun(destId, program, verseSet) {
-  clearTimeout(resultTimer);
   view.clearExplosion();
   resetThrottles();
   const d = getDesign();
   view.setPlane(d.model, d.color);   // 디자인 탭에서 고른 비행기
-  startRun(run, flight, destId, program);
-  run.verseSet = verseSet;   // 이 판의 구절 회차 (기록에도 남김)
-  view.setCollectedRings(run.collected);
-  run.save = null;   // 착륙 기록 저장 상태 (한 판에 한 번만 저장)
-  const verses = activeVerses(program, verseSet);
-  deck = canQuiz(verses) ? createQuizDeck(verses) : null;   // 판 도중 구절이 줄어도 그 판은 처음 읽은 것으로
-  quiz = null;
+  const verses = activeVerses(program, verseSet);   // 판 도중 구절이 줄어도 그 판은 처음 읽은 것으로
+  for (const p of players) {
+    p.input = sources[mode];
+    clearTimeout(p.resultTimer);
+    startRun(p.run, p.flight, destId, program);
+    p.run.verseSet = verseSet;   // 이 판의 구절 회차 (기록에도 남김)
+    p.run.save = null;           // 착륙 기록 저장 상태 (한 판에 한 번만 저장)
+    resetPlayerQuiz(p, canQuiz(verses) ? createQuizDeck(verses) : null);
+    prepareNextQuiz(p);
+    syncPose(p);
+  }
+  view.setCollectedRings(me().run.collected);
   restartConfirmUntil = 0;
-  prepareNextQuiz();
   quizView.hide();
-  view.snapCamera(flight);
+  view.snapCamera(me().flight);
 }
 
 // ---------------------------------------------------------------------
 // 퀴즈 (명세 5.9): 고리 통과 → 문제(타이머 흐름) → 답 → 결과 0.5초 → "부스트 온!" 1초 → 비행 재개 + 효과
 // 답한 순간부터 재개까지(조정 시간)는 타이머가 멈춤 (2026-12-05 사용자 요청)
 // ---------------------------------------------------------------------
-// quiz = null | { id, q, stage: 'question' | 'result' | 'countdown', choice, correct, stacks, until [ms], n }
-// 다음 문제(upcoming)는 어느 고리를 지나든 나올 것으로 미리 정해 두고 폰에도 미리 보내 둠
+// 퀴즈 상태는 플레이어마다 p.quiz (player.js). 다음 문제(upcoming)는 어느 고리를 지나든 나올 것으로 미리 정해 두고 폰에도 미리 보내 둠
 // → 고리를 지날 때는 짧은 state 메시지만으로 폰이 바로 문제를 띄움 (답은 폰에 안 보냄)
-let quiz = null, quizSeq = 0, deck = null, lastQuizSend = 0, upcoming = null, lastNextSend = 0;
-const quizView = createQuizView({ onChoice: i => answerQuiz(i) });
+const quizView = createQuizView({ onChoice: i => answerQuiz(me(), i) });
 const fmtMul = m => '×' + +m.toFixed(2);
 const effectText = (ok, stacks) => ok
   ? `🚀 부스터 +${Math.round(BO.boostBonusPerStack * 100)}% (${BO.boostDurationS}초)` +
@@ -164,44 +187,49 @@ const effectText = (ok, stacks) => ok
     (stacks < BO.boostMaxStacks ? ` · ${BO.boostDurationS}초 안에 또 맞히면 겹쳐져요` : ' (최대)')
   : `🐢 역부스터 — 부스터가 사라지고 ${BO.slowDurationS}초 동안 속도 감소 + 조종 둔화`;
 
-function prepareNextQuiz() {
-  upcoming = deck ? { id: 'q' + (++quizSeq), q: deck.next() } : null;
-  lastNextSend = 0;
+function prepareNextQuiz(p) {
+  const Q = p.quiz;
+  Q.upcoming = Q.deck ? { id: 'q' + (++Q.seq), q: Q.deck.next() } : null;
+  Q.lastNextSend = 0;
 }
-function sendNextQuiz(now) {
-  if (!upcoming || now - lastNextSend < 1000) return;
-  lastNextSend = now;
-  const { id, q } = upcoming;
-  phone.send({ t: 'quizNext', quizId: id, type: q.type, title: q.title, prompt: q.prompt, choices: q.choices });
-}
-
-function startQuiz(now) {
-  quiz = { ...upcoming, stage: 'question' };
-  prepareNextQuiz();
-  quizView.showQuestion(quiz.q, mode);
-  sources[mode].notify({ t: 'vibrate', pattern: [60] });
-  sendPhaseIfChanged(now);
-  sendQuizToPhone();
-  lastQuizSend = now;
+function sendNextQuiz(p, now) {
+  const Q = p.quiz;
+  if (!Q.upcoming || now - Q.lastNextSend < 1000) return;
+  Q.lastNextSend = now;
+  const { id, q } = Q.upcoming;
+  p.link.send({ t: 'quizNext', quizId: id, type: q.type, title: q.title, prompt: q.prompt, choices: q.choices });
 }
 
-function answerQuiz(choice) {
+function startQuiz(p, now) {
+  const Q = p.quiz;
+  Q.active = { ...Q.upcoming, stage: 'question' };
+  prepareNextQuiz(p);
+  quizView.showQuestion(Q.active.q, mode);
+  p.input.notify({ t: 'vibrate', pattern: [60] });
+  sendPhaseIfChanged(p, now);
+  sendQuizToPhone(p);
+  Q.lastSend = now;
+}
+
+function answerQuiz(p, choice) {
+  const quiz = p.quiz.active;
   if (paused || !quiz || quiz.stage !== 'question') return;
   if (!(choice >= 0 && choice < quiz.q.choices.length)) return;
   quiz.choice = choice;
   quiz.correct = choice === quiz.q.answer;   // 정답 판정은 PC에서만
-  quiz.stacks = quiz.correct ? boostCountAfterCorrect(run) : 0;   // 재개 후 부스터 개수
-  recordQuizAnswer(run, quiz.correct);
+  quiz.stacks = quiz.correct ? boostCountAfterCorrect(p.run) : 0;   // 재개 후 부스터 개수
+  recordQuizAnswer(p.run, quiz.correct);
   quiz.correct ? sfx.correct() : sfx.wrong();
-  pauseTimer(run, performance.now());
+  pauseTimer(p.run, performance.now());
   quiz.stage = 'result';
   quiz.until = performance.now() + QZ.resultShowMs;
   quizView.showResult(quiz.q, choice, quiz.correct, effectText(quiz.correct, quiz.stacks), quiz.correct ? `🚀 부스터! −${QZ.correctTimeBonusS}초` : '🐢 역부스터');
-  sources[mode].notify({ t: 'vibrate', pattern: quiz.correct ? [60] : [200, 80, 200] });
-  lastQuizSend = 0;   // 결과를 바로 폰에 보냄
+  p.input.notify({ t: 'vibrate', pattern: quiz.correct ? [60] : [200, 80, 200] });
+  p.quiz.lastSend = 0;   // 결과를 바로 폰에 보냄
 }
 
-function stepQuiz(now) {
+function stepQuiz(p, now) {
+  const quiz = p.quiz.active;
   if (quiz.stage === 'result' && now >= quiz.until) {
     quiz.stage = 'countdown';   // 재개 대기 (숫자 없이 "부스트 온!" 큰 글자)
     quiz.until = now + QZ.resumeWaitMs;
@@ -209,26 +237,27 @@ function stepQuiz(now) {
   }
   if (quiz.stage === 'countdown') {
     if (now >= quiz.until) {
-      startQuizEffect(run, quiz.correct);   // 효과 시간은 재개한 순간부터
+      startQuizEffect(p.run, quiz.correct);   // 효과 시간은 재개한 순간부터
       quiz.correct ? sfx.boostOn() : sfx.slowOn();
-      resumeTimer(run, now);
-      quiz = null;
+      resumeTimer(p.run, now);
+      p.quiz.active = null;
       quizView.hide();
       return;
     }
   }
   // 데이터 채널이 메시지를 잃을 수 있어서 주기적으로 다시 보냄 (폰은 같은 quizId를 한 번만 처리)
-  if (now - lastQuizSend > QZ.resendMs) { lastQuizSend = now; sendQuizToPhone(); }
+  if (now - p.quiz.lastSend > QZ.resendMs) { p.quiz.lastSend = now; sendQuizToPhone(p); }
 }
 
-function sendQuizToPhone() {
+function sendQuizToPhone(p) {
+  const quiz = p.quiz.active;
   if (!quiz) return;
   const { id, q } = quiz;
   if (quiz.stage !== 'countdown') {
-    phone.send({ t: 'quiz', quizId: id, type: q.type, title: q.title, prompt: q.prompt, choices: q.choices });
+    p.link.send({ t: 'quiz', quizId: id, type: q.type, title: q.title, prompt: q.prompt, choices: q.choices });
   }
   if (quiz.stage === 'result') {
-    phone.send({ t: 'quizResult', quizId: id, correct: quiz.correct, effect: quiz.correct ? 'boost' : 'slow', answer: q.answer,
+    p.link.send({ t: 'quizResult', quizId: id, correct: quiz.correct, effect: quiz.correct ? 'boost' : 'slow', answer: q.answer,
       stacks: quiz.stacks, bonusS: quiz.correct ? QZ.correctTimeBonusS : 0, mul: quiz.correct ? +boostMul(quiz.stacks).toFixed(2) : BO.slowSpeedMul });
   }
 }
@@ -239,23 +268,23 @@ function resetThrottles() {
 }
 
 // 충돌: 폭발을 잠깐 보여 준 뒤 게임 오버 화면
-let resultTimer;
-function onCrash() {
-  sources[mode].notify({ t: 'vibrate', pattern: [300, 100, 300] });
-  view.explode(run.crashPos);
+function onCrash(p) {
+  p.input.notify({ t: 'vibrate', pattern: [300, 100, 300] });
+  view.explode(p.run.crashPos);
   sfx.crash();
-  clearTimeout(resultTimer);
-  resultTimer = setTimeout(() => { if (run.phase === 'gameover' && !paused) showResult(); }, gameplay.collision.explosionDelayMs);
+  clearTimeout(p.resultTimer);
+  p.resultTimer = setTimeout(() => { if (p.run.phase === 'gameover' && !paused) showResult(); }, gameplay.collision.explosionDelayMs);
 }
-function onLanded() {
-  sources[mode].notify({ t: 'vibrate', pattern: [80, 60, 80] });
+function onLanded(p) {
+  p.input.notify({ t: 'vibrate', pattern: [80, 60, 80] });
   sfx.landed();
-  saveLanding();
+  saveLanding(p);
   showResult();
 }
 
 // 착륙 기록 저장 (서버면 Edge Function이 검증 후 저장, 오프라인이면 이 브라우저에만). 결과가 오면 결과 화면을 다시 그림
-function saveLanding() {
+function saveLanding(p) {
+  const { run } = p;
   const now = performance.now();
   const thisRun = run.save = { state: 'saving' };
   saveRun({
@@ -270,19 +299,23 @@ function saveLanding() {
 }
 
 // 폰에 현재 단계 알림 (lobby | flying | quiz | countdown | result | gameover). 메시지가 빠질 수 있어 1초마다 다시 보냄
-let lastPhaseSent = 0;
-function sendPhaseIfChanged(now = performance.now()) {
+function sendPhaseIfChanged(p, now = performance.now()) {
+  const { run } = p, quiz = p.quiz.active;
   const phase = paused ? 'lobby'
     : run.phase === 'landed' ? 'result'
     : run.phase === 'gameover' ? 'gameover'
     : quiz ? (quiz.stage === 'countdown' ? 'countdown' : 'quiz') : 'flying';
-  if (phase === lastPhase && now - lastPhaseSent < 1000) return;
-  lastPhase = phase;
-  lastPhaseSent = now;
-  phone.send(phase === 'quiz' ? { t: 'state', phase, quizId: quiz.id } : { t: 'state', phase });
+  if (phase === p.lastPhase && now - p.lastPhaseSent < 1000) return;
+  p.lastPhase = phase;
+  p.lastPhaseSent = now;
+  p.link.send(phase === 'quiz' ? { t: 'state', phase, quizId: quiz.id } : { t: 'state', phase });
 }
 // 폰이 새로 붙으면 현재 단계·퀴즈를 다시 보내도록
-phone.onChange = () => { lastPhase = null; lastQuizSend = 0; lastNextSend = 0; renderPhonePane(); updateSetupUI(); };
+phone.onChange = () => {
+  for (const p of players) if (p.link === phone) { p.lastPhase = null; p.quiz.lastSend = 0; p.quiz.lastNextSend = 0; }
+  renderPhonePane();
+  updateSetupUI();
+};
 
 // ---------------------------------------------------------------------
 // HUD
@@ -292,6 +325,7 @@ const radar = createRadar($('radar'));
 let radarFrame = 0, lastStallBuzz = 0;
 
 function drawHUD(input, now) {
+  const { run, flight } = me(), quiz = me().quiz.active;
   const active = !!(input && run.destId);
   hud.style.display = $('topCenter').style.display = $('radar').style.display = active ? '' : 'none';
   if (!active) { message.textContent = ''; phoneBox.style.display = 'none'; return; }
@@ -354,7 +388,7 @@ function drawHUD(input, now) {
       // 실속 직전 경고 + 폰 약진동 (1초마다)
       if (!flight.onGround && flight.speed < F.takeoffSpeedMps + F.stallWarnMarginMps) {
         msg = 'STALL ⚠ 속도를 올리세요';
-        if (now - lastStallBuzz > 1000) { lastStallBuzz = now; sources[mode].notify({ t: 'vibrate', pattern: [40] }); sfx.stall(); }
+        if (now - lastStallBuzz > 1000) { lastStallBuzz = now; input.notify({ t: 'vibrate', pattern: [40] }); sfx.stall(); }
       }
     }
   }
@@ -367,6 +401,7 @@ function drawHUD(input, now) {
 // 부스터는 하나에 한 줄씩 (최대 3줄, 그 이상은 "+N"). 위 = 가장 오래 남은 것. 맨 아래 = 합친 최고 속도 배율
 const MAX_BOOST_LINES = 3;
 function drawEffects() {
+  const { run } = me();
   let html = '';
   if (run.slow) {
     html = `<div class="slow">🐢 역부스터 · 조종 둔화 · ${Math.ceil(run.slow.remainS)}초</div>`;
@@ -393,6 +428,7 @@ function showToast(text) {
 // 결과 / 게임 오버
 // ---------------------------------------------------------------------
 function showResult() {
+  const { run } = me();
   const dest = destinationOf(run);
   const restartKey = mode === 'phone' ? '폰의 "다시 시작" 또는 R' : 'R';
   if (run.phase === 'landed') {
@@ -509,7 +545,7 @@ function renderDestList() {
   }
 }
 
-const runInProgress = () => ['ready', 'flying', 'rollout'].includes(run.phase);
+const runInProgress = () => ['ready', 'flying', 'rollout'].includes(me().run.phase);
 
 function updateSetupUI() {
   const title = `진영님! ${PROGRAMS[choice.program]} 10분 남았어요!`;
@@ -545,6 +581,7 @@ function updateSetupUI() {
   if ($('programNote').textContent !== note) $('programNote').textContent = note;
   const verseSet = renderSetSelect();
   renderDestList();
+  const { run } = me();
   const same = mode === choice.mode && run.destId === choice.dest && run.program === choice.program && run.verseSet === verseSet;
   $('resumeBtn').style.display = runInProgress() && same ? '' : 'none';
   $('startBtn').disabled = !ok || !choice.dest || !verseSet || !canQuiz(activeVerses(choice.program, verseSet));
@@ -556,7 +593,7 @@ function updateSetupUI() {
 // 메인 화면 탭 (명세 11장) + 로그인한 사용자 줄
 // ---------------------------------------------------------------------
 let tab = 'fly';
-const TAB_SECTIONS = { fly: 'tabFly', rank: 'tabRank', design: 'tabDesign', admin: 'tabAdmin' };
+const TAB_SECTIONS = { fly: 'tabFly', design: 'tabDesign', admin: 'tabAdmin' };
 const ranking = createRanking({ fmtTime });
 function showTab(name) {
   if (name === 'admin' && !account.isAdmin) name = 'fly';
@@ -564,7 +601,6 @@ function showTab(name) {
   for (const [k, id] of Object.entries(TAB_SECTIONS)) $(id).style.display = k === tab ? '' : 'none';
   document.querySelector('#setup > .panel').classList.toggle('wide', tab === 'admin');
   for (const b of document.querySelectorAll('#mainTabs [data-tab]')) b.classList.toggle('active', b.dataset.tab === tab);
-  if (tab === 'rank') ranking.show(choice.program, choice.dest);
   if (tab === 'admin') adminVerses.show();
   if (tab === 'design') designTab.show(); else designTab.hide();
 }
@@ -631,6 +667,7 @@ function closeSetup() {
   keyboard.enabled = true;          // R(다시 시작)은 폰 모드에서도 받음. 조종은 mode가 keyboard일 때만 씀
   paused = false;
   // 메뉴를 연 사이 재개 대기가 끝나 있으면 갑자기 재개되므로 대기를 처음부터 (타이머는 계속 멈춤)
+  const { run } = me(), quiz = me().quiz.active;
   if (quiz?.stage === 'countdown') { quiz.until = performance.now() + QZ.resumeWaitMs; quizView.showResume(quiz.correct); }
   if (run.phase === 'landed' || run.phase === 'gameover') showResult();
 }
@@ -681,13 +718,51 @@ addEventListener('keydown', e => {
   showToast(isMuted() ? '🔇 소리 꺼짐 (M으로 다시 켜기)' : '🔊 소리 켜짐');
 });
 addEventListener('keydown', e => {
-  if (e.code !== 'Escape' || titleScreen.isOpen()) return;
-  if (setup.classList.contains('hidden')) openSetup(run.destId ? 2 : 1);
+  if (e.code !== 'Escape' || titleScreen.isOpen() || lobby.isOpen()) return;
+  if (setup.classList.contains('hidden')) openSetup(me().run.destId ? 2 : 1);
   else if ($('resumeBtn').style.display !== 'none') closeSetup();
 });
 
-// 처음엔 타이틀 화면. 그 아래에 로그인/메인이 계정 상태대로 준비돼 있고, "이륙 준비!"를 누르면 타이틀만 걷힘
-const titleScreen = createTitleScreen({});
+// ---------------------------------------------------------------------
+// 같이 하기 (멀티 명세 3·4장): 처음 화면의 멀티플레이 → 로그인 없이 로비. 로비를 열면 방(PeerJS)을 새로 열고, 처음 화면으로 가면 닫음
+// 로비가 열린 동안 메뉴(#setup)는 가려 두고 물리는 계속 멈춤 (paused 그대로). 로비는 로그인 화면보다 위에 뜸
+// ---------------------------------------------------------------------
+const room = new MultiRoom();
+const lobby = createLobby({ room, qrDataUrl, onBack: goHome });
+function openLobby() {
+  room.open();
+  setup.classList.add('hidden');
+  lobby.show();
+}
+function closeLobby() {
+  if (!lobby.isOpen()) return;
+  lobby.hide();
+  room.close();
+  setup.classList.remove('hidden');   // 싱글플레이로 다시 들어오면 메뉴가 보이게
+  updateSetupUI();
+}
+
+// 기록 순위: 처음 화면의 "순위" 버튼으로 타이틀 위에 열림 (로그인 없이 순위표, 로그인했으면 내 기록 전체도)
+function openRank() {
+  $('rankScreen').classList.remove('hidden');
+  ranking.show(choice.program, choice.dest);
+}
+function closeRank() { $('rankScreen').classList.add('hidden'); }
+
+// 처음 화면으로 (로그인·메인 메뉴·로비·순위 어디서든). 로비면 방을 닫음. 싱글 메뉴·비행 상태는 그대로 두고 덮기만
+function goHome() {
+  closeLobby();
+  closeRank();
+  document.activeElement?.blur();
+  titleScreen.show();
+}
+$('homeBtn').onclick = goHome;
+$('loginHomeBtn').onclick = goHome;
+$('rankHomeBtn').onclick = goHome;
+
+// 처음엔 타이틀 화면. 그 아래에 로그인/메인이 계정 상태대로 준비돼 있음
+// 싱글플레이 = 타이틀만 걷힘 (로그인 안 했으면 로그인 화면, 했으면 메인) / 멀티플레이 = 로비 / 순위 = 위에 겹쳐 열림
+const titleScreen = createTitleScreen({ onSingle: () => updateSetupUI(), onMulti: openLobby, onRank: openRank });
 titleScreen.show();
 
 phone.start();
@@ -696,4 +771,8 @@ updateSetupUI();
 if (supabase) initAccount();
 
 // 개발 서버에서만: 브라우저 자동 테스트용 (배포 빌드에는 안 들어감)
-if (import.meta.env.DEV) window.__game = { flight, run, keyboard, phone, ringsWithin, onLanded, account, get quiz() { return quiz; } };
+if (import.meta.env.DEV) window.__game = {
+  players, keyboard, phone, room, ringsWithin, account,
+  get flight() { return me().flight; }, get run() { return me().run; }, get quiz() { return me().quiz.active; },
+  onLanded: () => onLanded(me()),
+};

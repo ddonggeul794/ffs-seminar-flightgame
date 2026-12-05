@@ -98,3 +98,54 @@ button { font: inherit; color: inherit; touch-action: none; }
 @keyframes blink { from { box-shadow: 0 0 0 0 #ff6b6b; } to { box-shadow: 0 0 0 6px #ff6b6b; } }
 #qResult.ok { animation: qPop .4s ease-out; }
 @keyframes qPop { from { transform: scale(1.6); } to { transform: scale(1); } }
+
+/* ---- 같이 하기 (멀티 명세 4장) ---- */
+/* 자리를 받으면 폰 배경도 자리 색 */
+body.slotted { background: color-mix(in srgb, var(--slot) 35%, #101826); }
+
+#joinScreen { display: none; position: fixed; inset: 0; z-index: 20; background: #101826; overflow-y: auto; touch-action: pan-y;
+              flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; }
+#joinScreen.show { display: flex; }
+#joinScreen h1 { margin: 0; font-size: 26px; }
+#joinScreen .dim { opacity: .75; }
+#joinScreen #joinCode { letter-spacing: 3px; }
+#joinKnown, #joinNew { display: flex; flex-direction: column; gap: 10px; align-items: center; width: 100%; max-width: 360px; }
+#joinScreen button { border-radius: 12px; border: 2px solid #3a6fd8; background: #1d2a40; padding: 10px 14px; font-size: 15px; touch-action: manipulation; }
+#joinScreen button.big { width: 100%; padding: 16px; font-size: 20px; border: none; background: #1f9d55; }
+#joinScreen button:disabled { opacity: .5; }
+#joinScreen .row { display: flex; gap: 8px; width: 100%; }
+#joinScreen .row button { flex: 1; }
+#nickField { font: inherit; font-size: 20px; width: 100%; padding: 10px; border-radius: 10px; border: 2px solid #3a6fd8;
+             background: #1d2a40; color: #fff; text-align: center; touch-action: auto; user-select: text; -webkit-user-select: text; }
+#renameCancel { border-color: #556 !important; }
+#joinMsg { min-height: 20px; font-size: 15px; }
+#joinMsg.bad { color: #ff8d84; font-weight: bold; }
+#joinScreen .hint { font-size: 13px; opacity: .8; margin: 0; line-height: 1.6; }
+
+#lobbyScreen { display: none; position: fixed; inset: 0; z-index: 4; background: inherit;
+               grid-template-columns: 1fr 1.6fr 150px; gap: 14px;
+               padding: 14px max(14px, env(safe-area-inset-right)) 14px max(14px, env(safe-area-inset-left)); }
+body.slotted #lobbyScreen { background: color-mix(in srgb, var(--slot) 35%, #101826); }
+#lobbyScreen.show { display: grid; }
+#lbLeft { display: flex; flex-direction: column; gap: 6px; justify-content: center; min-width: 0; }
+#lbSlot { font-size: 52px; font-weight: 900; line-height: 1; color: var(--slot, #fff); text-shadow: 0 2px 6px #0008;
+          background: #0006; border-radius: 14px; padding: 6px 12px; align-self: flex-start; border: 3px solid var(--slot, #556); }
+#lbNick { font-size: 22px; font-weight: bold; word-break: break-all; }
+#lbInfo { font-size: 14px; opacity: .9; }
+#lbOthers { display: flex; flex-wrap: wrap; gap: 4px; }
+#lbOthers .chip { font-size: 12px; padding: 2px 8px; border-radius: 10px; border: 2px solid var(--c); background: #0005; }
+#lbMid { display: flex; flex-direction: column; gap: 6px; justify-content: center; min-width: 0; }
+.lbLabel { font-size: 13px; opacity: .8; }
+#lbModels { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#lbModels button { padding: 10px 4px; border-radius: 10px; border: 2px solid #3a6fd8; background: #1d2a40; font-size: 15px; touch-action: manipulation; }
+#lbModels button.active { background: #3a6fd8; font-weight: bold; }
+#lbColors { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+#lbColors .swatch { aspect-ratio: 1; border-radius: 50%; border: 3px solid #fff3; max-height: 44px; touch-action: manipulation; }
+#lbColors .swatch.active { border-color: #fff; box-shadow: 0 0 0 3px #000a; }
+#lbRight { display: flex; flex-direction: column; gap: 12px; }
+#lbRight button { border-radius: 16px; border: 2px solid #3a6fd8; background: #1d2a40; font-size: 17px; font-weight: bold; touch-action: manipulation; }
+#lbReadyBtn { flex: 2; border-color: #1f9d55 !important; }
+#lbReadyBtn.on { background: #1f9d55 !important; }
+#lbReadyBtn small { font-weight: normal; font-size: 12px; opacity: .85; }
+#lbReadyBtn:disabled { opacity: .5; }
+#lbLeaveBtn { flex: 1; border-color: #ff6b6b !important; }

@@ -20,6 +20,43 @@
   <div id="secure"></div>
 </div>
 
+<!-- 같이 하기 참가 화면 (멀티 명세 4장): ?multi=1 로 열렸을 때. 처음 온 폰 = 닉네임 입력, 와 본 폰 = "○○○(으)로 참가" -->
+<div id="joinScreen">
+  <h1>👥 같이 하기</h1>
+  <div class="dim">방 <b id="joinCode"></b></div>
+  <div id="joinKnown">
+    <button id="joinAsBtn" class="big"></button>
+    <div class="row"><button id="renameBtn">이름 바꾸기</button><button id="otherBtn">다른 사람으로 참가</button></div>
+  </div>
+  <div id="joinNew">
+    <input id="nickField" maxlength="20" placeholder="닉네임 (20자까지)" autocomplete="off" enterkeyhint="go">
+    <button id="joinBtn" class="big">참가</button>
+    <button id="renameCancel">취소</button>
+  </div>
+  <div id="joinMsg"></div>
+  <p class="hint">참가하면 폰을 <b>가로</b>로 돌려 주세요. 이름과 비행기는 이 폰에 저장돼서 다음에도 그대로예요.</p>
+</div>
+
+<!-- 같이 하기 로비 (가로): 내 자리 | 비행기 고르기 | 준비·나가기 -->
+<div id="lobbyScreen">
+  <div id="lbLeft">
+    <div id="lbSlot">…</div>
+    <div id="lbNick"></div>
+    <div id="lbInfo">PC에 연결 중...</div>
+    <div id="lbOthers"></div>
+  </div>
+  <div id="lbMid">
+    <div class="lbLabel">기체</div>
+    <div id="lbModels"></div>
+    <div class="lbLabel">색</div>
+    <div id="lbColors"></div>
+  </div>
+  <div id="lbRight">
+    <button id="lbReadyBtn"></button>
+    <button id="lbLeaveBtn">나가기</button>
+  </div>
+</div>
+
 <div id="rotateHint">📱 폰을 가로로 돌려주세요</div>
 <button id="fullscreenBtn">전체화면 다시 켜기</button>
 

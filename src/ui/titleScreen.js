@@ -1,4 +1,4 @@
-// 타이틀 화면: 배경 + 제목(HTML 텍스트) + 프로그램 배지 순환 + "이륙 준비!" 버튼
+// 타이틀(처음) 화면: 배경 + 제목(HTML 텍스트) + 프로그램 배지 순환 + 싱글플레이·멀티플레이 버튼 + 위 오른쪽 순위 버튼
 // 배지 순환 간격·순서·색은 config/gameplay.json의 title. 순환은 타이틀이 보일 때만 돌고, 닫으면 타이머 정리.
 // 코스 선택 화면의 제목(#title)은 여기서 건드리지 않음 (고른 프로그램으로 고정 — 명세 그대로)
 import './title.css';
@@ -29,7 +29,7 @@ function sevenSeg(digits) {
   return `<svg class="tsDigits" viewBox="-4 0 ${x + 6} 90" aria-hidden="true"><g transform="skewX(-7) translate(6 0)">${body}</g></svg>`;
 }
 
-export function createTitleScreen({ onStart }) {
+export function createTitleScreen({ onSingle, onMulti, onRank }) {
   const root = document.getElementById('titleScreen');
   const badge = document.getElementById('tsBadge');
   document.getElementById('tsDigitsSlot').outerHTML = sevenSeg('10');
@@ -71,6 +71,9 @@ export function createTitleScreen({ onStart }) {
   }
   const isOpen = () => !root.classList.contains('hidden');
 
-  document.getElementById('tsGo').onclick = () => { hide(); onStart?.(); };
+  // 싱글·멀티는 타이틀을 걷고 넘어감. 순위는 타이틀 위에 겹쳐 열림 (닫으면 다시 타이틀)
+  document.getElementById('tsSingle').onclick = () => { hide(); onSingle?.(); };
+  document.getElementById('tsMulti').onclick = () => { hide(); onMulti?.(); };
+  document.getElementById('tsRank').onclick = () => onRank?.();
   return { show, hide, isOpen };
 }
