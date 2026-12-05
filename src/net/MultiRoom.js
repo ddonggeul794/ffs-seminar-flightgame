@@ -41,7 +41,7 @@ export class MultiRoom {
     this.code = null;
     this.peer = null;
     this.error = '';
-    this.phase = 'lobby';      // 폰에 알리는 단계 (M1은 로비만)
+    this.phase = 'lobby';      // 폰에 알리는 단계: lobby | course(PC가 코스 고르는 중) | race(레이스 중엔 race.js가 사람마다 보냄)
     this.locked = false;       // 레이스가 시작되면 true → 새 폰은 받지 않음 ("다음 판에 참가")
     this.slots = Array.from({ length: M.maxPlayers }, (_, i) => blankSlot(i + 1));
     this.onChange = () => {};  // 자리·연결 상태가 바뀌면 (PC 로비 화면 갱신)
@@ -205,6 +205,29 @@ export class MultiRoom {
     }));
   }
 
+  /** 로비 ↔ 코스 고르기 (폰 화면 글자만 바뀜) */
+  setPhase(phase) {
+    if (this.locked || this.phase === phase) return;
+    this.phase = phase;
+    this._tick();
+  }
+
+  /** 출발: 자리를 잠금 (새 폰은 "다음 판에", 끊겨도 자리 유지·당기지 않음) */
+  startRace() {
+    this.locked = true;
+    this.phase = 'race';
+    this._changed();
+  }
+
+  /** 레이스 끝 → 로비: 준비는 풀림 (다음 판 전에 영점 다시). 레이스 중 끊긴 사람은 다음 _tick에서 빠지고 당겨짐 */
+  endRace() {
+    this.locked = false;
+    this.phase = 'lobby';
+    for (const s of this.slots) s.ready = false;
+    this._compact();
+    this._tick();
+  }
+
   /** 2명 이상이고 모두 준비 (연결도 살아 있음) */
   get allReady() {
     const ps = this.players;
@@ -233,7 +256,7 @@ export class MultiRoom {
     for (const s of this.slots) {
       if (!s.conn) continue;
       sendTo(s.conn, { t: 'welcome', slot: s.slot, color: s.color, colorName: s.colorName });   // 자리 당기기 welcome이 빠졌을 수 있음
-      sendTo(s.conn, { t: 'state', phase: this.phase });
+      if (this.phase !== 'race') sendTo(s.conn, { t: 'state', phase: this.phase });
     }
     this.onChange();
   }

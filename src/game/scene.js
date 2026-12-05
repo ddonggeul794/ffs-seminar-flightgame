@@ -1,9 +1,12 @@
 // 3D 장면: 땅·바다, 활주로, 청크 단위 건물·산·고리, 구름, 비행기, 착륙 유도 게이트, 카메라
+// 싱글: 카메라 하나로 화면 전체 (render). 멀티(M2): 렌더러 하나로 칸마다 카메라를 바꿔 여러 번 그림 (renderSplit)
+//   플레이어마다 "보는 사람(viewer)" = 카메라 + 비행기 + 그림자 + 땅 판 + 착륙 게이트 + 폭발 + 닉네임표
+//   칸을 그릴 때 그 사람 것만 보이게(땅·게이트·지난 고리), 다른 사람 비행기는 반투명으로
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import gameplay from '../../config/gameplay.json';
-import { activeAirports, airportById, compassToHeading, approachInfo } from './world.js';
-import { getChunk, chunkOf, pruneChunks } from './city.js';
+import { activeAirports, airportById, compassToHeading, approachInfo, approachSign, origin, laneAirport, lanesOf, runwayLanes } from './world.js';
+import { getChunk, chunkOf, pruneChunks, pruneChunksAround } from './city.js';
 import { landAt } from './terrain.js';
 import { hashSeed } from './rng.js';
 import { getRings, setRingDestination } from './rings.js';
@@ -14,7 +17,8 @@ const W = gameplay.world;
 const G = gameplay.guide;
 const RG = gameplay.rings;
 const FX = gameplay.effects;
-const GROUND_SIZE_M = 2 * W.viewFarM, GROUND_CELL_M = 100;
+const MU = gameplay.multi;
+const GROUND_CELL_M = 100;
 const LAND = new THREE.Color(0x6aa84f), SEA = new THREE.Color(0x2f6fa8);
 
 export function createScene(container) {
@@ -40,89 +44,122 @@ export function createScene(container) {
   scene.add(sun);
 
   // 땅·바다: 비행기를 따라다니는 넓은 판. 칸(100 m)을 넘어갈 때마다 꼭짓점 색을 지도(landAt)로 다시 칠함
-  const groundGeo = new THREE.PlaneGeometry(GROUND_SIZE_M, GROUND_SIZE_M, GROUND_SIZE_M / GROUND_CELL_M, GROUND_SIZE_M / GROUND_CELL_M);
-  groundGeo.rotateX(-Math.PI / 2);
-  groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(groundGeo.attributes.position.count * 3), 3));
-  const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  scene.add(ground);
-  let groundKey = '';
+  // 멀티는 플레이어마다 한 장씩 (서로 멀리 떨어져도 각자 칸에서 칠하기를 반복하지 않게)
   const tmpColor = new THREE.Color();
-  function paintGround(gx, gz) {
-    const pos = groundGeo.attributes.position, col = groundGeo.attributes.color;
-    for (let i = 0; i < pos.count; i++) {
-      const x = gx + pos.getX(i), z = gz + pos.getZ(i);
-      // 칸마다 밝기를 조금씩 달리해 속도감·높이감 (세계 좌표 기준이라 움직여도 무늬가 고정)
-      const n = (hashSeed(Math.round(x), Math.round(z)) % 1000) / 1000;
-      tmpColor.copy(landAt(x, z) ? LAND : SEA).multiplyScalar(0.9 + 0.2 * n);
-      col.setXYZ(i, tmpColor.r, tmpColor.g, tmpColor.b);
-    }
-    col.needsUpdate = true;
+  function makeGround(sizeM) {
+    const geo = new THREE.PlaneGeometry(sizeM, sizeM, sizeM / GROUND_CELL_M, sizeM / GROUND_CELL_M);
+    geo.rotateX(-Math.PI / 2);
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    scene.add(mesh);
+    const g = {
+      mesh, key: '',
+      /** 비행기 아래로 옮김. 칸이 바뀌어 다시 칠했으면 true */
+      follow(x, z) {
+        const gx = Math.round(x / GROUND_CELL_M) * GROUND_CELL_M, gz = Math.round(z / GROUND_CELL_M) * GROUND_CELL_M;
+        mesh.position.set(gx, 0, gz);
+        if (gx + ',' + gz === g.key) return false;
+        g.key = gx + ',' + gz;
+        const pos = geo.attributes.position, col = geo.attributes.color;
+        for (let i = 0; i < pos.count; i++) {
+          const px = gx + pos.getX(i), pz = gz + pos.getZ(i);
+          // 칸마다 밝기를 조금씩 달리해 속도감·높이감 (세계 좌표 기준이라 움직여도 무늬가 고정)
+          const n = (hashSeed(Math.round(px), Math.round(pz)) % 1000) / 1000;
+          tmpColor.copy(landAt(px, pz) ? LAND : SEA).multiplyScalar(0.9 + 0.2 * n);
+          col.setXYZ(i, tmpColor.r, tmpColor.g, tmpColor.b);
+        }
+        col.needsUpdate = true;
+        return true;
+      },
+      dispose() { scene.remove(mesh); geo.dispose(); mesh.material.dispose(); },
+    };
+    return g;
   }
 
-  // 활주로 (서울 + 열린 목적지)
-  for (const a of activeAirports()) scene.add(makeRunway(a));
+  // 활주로 (서울 + 열린 목적지). 멀티는 평행 4개 + 자리 색 띠·번호 (setMulti에서 다시 깜)
+  const runways = new THREE.Group();
+  scene.add(runways);
+  function rebuildRunways(laneColors = []) {
+    runways.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
+    runways.clear();
+    const n = runwayLanes();
+    for (const a of activeAirports()) {
+      lanesOf(a).forEach((l, i) => runways.add(makeRunway(l, n > 1 ? { no: i + 1, color: laneColors[i] ?? null, look: a === origin ? 1 : approachSign(a) } : null)));
+    }
+  }
+  rebuildRunways();
 
   // 청크: 비행기 주변만 메시를 만들고 멀어지면 해제. 한 프레임에 chunkBuildPerFrame개까지만 만들어 끊김 방지
+  // points = 비행기 위치들 (싱글 1개, 멀티 2~4개). 어느 비행기에서도 멀어진 청크만 해제
   const windowTex = makeWindowTexture();
   const buildingMat = new THREE.MeshLambertMaterial({ map: windowTex, vertexColors: true });
   const mountainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const chunkMeshes = new Map();
-  const loadR = Math.ceil(W.chunkLoadRadiusM / W.chunkSizeM);
-  function updateChunks(x, z) {
-    const pcx = chunkOf(x), pcz = chunkOf(z);
+  const radiusChunks = m => Math.ceil(m / W.chunkSizeM);
+  const farFromAll = (cx, cz, cs, loadR) => cs.every(([pcx, pcz]) => Math.abs(cx - pcx) > loadR + 1 || Math.abs(cz - pcz) > loadR + 1);
+  function updateChunks(points, loadR) {
+    const cs = points.map(p => [chunkOf(p.x), chunkOf(p.z)]);
     for (const [key, g] of chunkMeshes) {
       const [cx, cz] = key.split(',').map(Number);
-      if (Math.abs(cx - pcx) > loadR + 1 || Math.abs(cz - pcz) > loadR + 1) {
+      if (farFromAll(cx, cz, cs, loadR)) {
         scene.remove(g);
         g.traverse(o => o.geometry?.dispose());
         chunkMeshes.delete(key);
       }
     }
-    const want = [];
-    for (let i = -loadR; i <= loadR; i++) for (let j = -loadR; j <= loadR; j++) {
-      if (i * i + j * j > loadR * loadR) continue;
-      const key = (pcx + i) + ',' + (pcz + j);
-      if (!chunkMeshes.has(key)) want.push([i * i + j * j, pcx + i, pcz + j, key]);
+    const want = new Map();
+    for (const [pcx, pcz] of cs) {
+      for (let i = -loadR; i <= loadR; i++) for (let j = -loadR; j <= loadR; j++) {
+        const d = i * i + j * j;
+        if (d > loadR * loadR) continue;
+        const key = (pcx + i) + ',' + (pcz + j);
+        if (chunkMeshes.has(key)) continue;
+        const w = want.get(key);
+        if (!w || d < w[0]) want.set(key, [d, pcx + i, pcz + j, key]);
+      }
     }
-    want.sort((a, b) => a[0] - b[0]);   // 가까운 청크부터
-    for (const [, cx, cz, key] of want.slice(0, W.chunkBuildPerFrame)) {
+    const list = [...want.values()].sort((a, b) => a[0] - b[0]);   // 가까운 청크부터 (멀티는 비행기들이 번갈아)
+    for (const [, cx, cz, key] of list.slice(0, W.chunkBuildPerFrame)) {
       const g = makeChunkGroup(getChunk(cx, cz), buildingMat, mountainMat);
       scene.add(g);
       chunkMeshes.set(key, g);
     }
   }
 
-  // 고리: 청크마다 0~1개. 안개를 무시해서 멀리서도 보이게 (레이더와 함께 길잡이). 통과한 고리는 숨김
+  // 고리: 청크마다 0~1개. 안개를 무시해서 멀리서도 보이게 (레이더와 함께 길잡이). 통과한 고리는 숨김 (멀티는 칸마다 그 사람 기준)
   const ringGeo = new THREE.TorusGeometry(RG.radiusM, RG.tubeM, 10, 48);
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xff4fd8, fog: false });
   const ringInnerGeo = new THREE.CircleGeometry(RG.radiusM, 32);
   const ringInnerMat = new THREE.MeshBasicMaterial({ color: 0xffa8ef, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false });
   const ringMeshes = new Map();   // "cx,cz" → 그 청크 고리 메시 목록
-  let collected = new Set();      // 이번 판에 통과한 고리 id (run.collected를 그대로 받음)
-  function updateRings(x, z) {
-    const pcx = chunkOf(x), pcz = chunkOf(z);
+  function updateRings(points, loadR) {
+    const cs = points.map(p => [chunkOf(p.x), chunkOf(p.z)]);
     for (const [key, list] of ringMeshes) {
       const [cx, cz] = key.split(',').map(Number);
-      if (Math.abs(cx - pcx) > loadR + 1 || Math.abs(cz - pcz) > loadR + 1) {
+      if (farFromAll(cx, cz, cs, loadR)) {
         for (const m of list) scene.remove(m);
         ringMeshes.delete(key);
       }
     }
-    for (let i = -loadR; i <= loadR; i++) for (let j = -loadR; j <= loadR; j++) {
-      if (i * i + j * j > loadR * loadR) continue;
-      const key = (pcx + i) + ',' + (pcz + j);
-      if (ringMeshes.has(key)) continue;
-      const list = getRings(pcx + i, pcz + j).map(r => {
-        const m = new THREE.Mesh(ringGeo, ringMat);
-        m.add(new THREE.Mesh(ringInnerGeo, ringInnerMat));
-        m.position.set(r.x, r.y, r.z);
-        m.rotation.y = compassToHeading(r.bearing);   // 고리 면이 목적지 쪽을 봄
-        m.userData.id = r.id;
-        scene.add(m);
-        return m;
-      });
-      ringMeshes.set(key, list);
+    for (const [pcx, pcz] of cs) {
+      for (let i = -loadR; i <= loadR; i++) for (let j = -loadR; j <= loadR; j++) {
+        if (i * i + j * j > loadR * loadR) continue;
+        const key = (pcx + i) + ',' + (pcz + j);
+        if (ringMeshes.has(key)) continue;
+        const list = getRings(pcx + i, pcz + j).map(r => {
+          const m = new THREE.Mesh(ringGeo, ringMat);
+          m.add(new THREE.Mesh(ringInnerGeo, ringInnerMat));
+          m.position.set(r.x, r.y, r.z);
+          m.rotation.y = compassToHeading(r.bearing);   // 고리 면이 목적지 쪽을 봄
+          m.userData.id = r.id;
+          scene.add(m);
+          return m;
+        });
+        ringMeshes.set(key, list);
+      }
     }
+  }
+  function showRings(collected) {
     for (const list of ringMeshes.values()) for (const m of list) m.visible = !collected.has(m.userData.id);
   }
   function clearRings() {
@@ -130,7 +167,7 @@ export function createScene(container) {
     ringMeshes.clear();
   }
 
-  // 구름 (장식): 비행기 주변 8 km 상자 안에서 감아 돌림 → 어디로 날아가도 항상 구름이 있음
+  // 구름 (장식): 비행기 주변 8 km 상자 안에서 감아 돌림 → 어디로 날아가도 항상 구름이 있음 (멀티는 칸을 그릴 때마다 그 사람 주변으로)
   let seed = 7;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const CLOUD_BOX = 8000;
@@ -144,6 +181,7 @@ export function createScene(container) {
     clouds.push(c);
   }
   const wrap = (v, center) => center + ((((v - center) % CLOUD_BOX) + CLOUD_BOX * 1.5) % CLOUD_BOX) - CLOUD_BOX / 2;
+  const placeClouds = pos => { for (const c of clouds) c.position.set(wrap(c.userData.base.x, pos.x), c.userData.base.y, wrap(c.userData.base.z, pos.z)); };
 
   // 목적지 표지 기둥: 안개를 무시해서 멀리서도 보임
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 400, 16, 1, true),
@@ -151,24 +189,109 @@ export function createScene(container) {
   beacon.visible = false;
   scene.add(beacon);
 
-  // 착륙 유도 게이트: 목적지 활주로 끝에서 바깥으로, 활공각을 따라 점점 높아지는 사각 틀
-  const gates = new THREE.Group();
-  scene.add(gates);
+  // 착륙 유도 게이트: 목적지 활주로 끝에서 바깥으로, 활공각을 따라 점점 높아지는 사각 틀 (멀티는 사람마다 자기 번호 활주로로)
   const gateMat = new THREE.MeshBasicMaterial({ color: 0x7ff0ff, transparent: true, opacity: 0.55, depthWrite: false });
-
-  // 비행기: 디자인 탭에서 고른 기체·색 (planeModels.js). 앞 = -Z. 모양만 다르고 성능·충돌은 같음
-  const plane = new THREE.Group();
-  plane.rotation.order = 'YXZ';   // 요 → 피치 → 롤 순서 (비행기 자세 표준 순서)
-  scene.add(plane);
-  let planeMesh = null, planeKey = '';
-  function setPlane(model, color) {
-    if (model + color === planeKey) return;
-    planeKey = model + color;
-    if (planeMesh) { plane.remove(planeMesh.group); planeMesh.dispose(); }
-    planeMesh = buildPlane(model, color);
-    plane.add(planeMesh.group);
+  let destId = null;
+  function buildGates(group, a) {
+    group.traverse(o => o.geometry?.dispose());
+    group.clear();
+    group.userData.center = null;
+    if (!a) return;
+    const ap = approachInfo(a);
+    const slope = Math.tan(G.glideSlopeDeg * Math.PI / 180);
+    for (let k = 1; k <= G.gateCount; k++) {
+      const d = k * G.gateSpacingM;
+      // 활공 경로가 틀 가운데를 지나게. 활주로 가까이는 땅에 묻히지 않게 아래 변을 1 m에서 자름
+      const pathY = d * slope;
+      const bottom = Math.max(1, pathY - G.gateHeightM / 2), top = Math.max(bottom + 20, pathY + G.gateHeightM / 2);
+      const g = makeGate(G.gateWidthM, top - bottom, gateMat);
+      g.position.set(ap.threshold.x - ap.landDir.x * d, bottom, ap.threshold.z - ap.landDir.z * d);
+      g.rotation.y = compassToHeading(ap.compass);
+      group.add(g);
+    }
+    group.userData.center = { x: a.x, z: a.z };
   }
-  setPlane(DEFAULT_DESIGN.model, DEFAULT_DESIGN.color);
+  const gatesNear = (group, pos) => { const gc = group.userData.center; return !!gc && Math.hypot(pos.x - gc.x, pos.z - gc.z) < G.showWithinM; };
+
+  // ---- 보는 사람 (viewer) ----
+  function makeViewer({ cam, groundSizeM, lane = 1 }) {
+    const plane = new THREE.Group();
+    plane.rotation.order = 'YXZ';   // 요 → 피치 → 롤 순서 (비행기 자세 표준 순서)
+    scene.add(plane);
+    // 그림자 원 (고도 감각용)
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(3, 20),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 }));
+    shadow.rotation.x = -Math.PI / 2;
+    scene.add(shadow);
+    const gates = new THREE.Group();
+    scene.add(gates);
+    // 폭발 효과: 불덩이 + 연기 + 파편. 1초 남짓 커지며 사라짐
+    const boom = makeExplosion();
+    scene.add(boom.group);
+    const v = {
+      camera: cam, plane, shadow, gates, boom, lane,
+      ground: makeGround(groundSizeM),
+      mesh: null, key: '', materials: [], opacity: 1, label: null,
+      camGoal: new THREE.Vector3(), distanceM: C.distanceM,
+      setPlane(model, color, translucent = false) {
+        if (model + color === v.key) return;
+        v.key = model + color;
+        if (v.mesh) { plane.remove(v.mesh.group); v.mesh.dispose(); }
+        v.mesh = buildPlane(model, color);
+        plane.add(v.mesh.group);
+        v.materials = [];
+        v.mesh.group.traverse(o => { if (o.material && !v.materials.includes(o.material)) v.materials.push(o.material); });
+        // 멀티: 다른 칸에서 반투명으로 그릴 수 있게 처음부터 투명 재질 (불투명도만 바꿈 → 재질을 다시 만들지 않음)
+        if (translucent) for (const m of v.materials) m.transparent = true;
+        v.opacity = 1;
+      },
+      setOpacity(o) {
+        if (o === v.opacity) return;
+        v.opacity = o;
+        for (const m of v.materials) m.opacity = o;
+      },
+      /** 비행기·그림자·닉네임표를 자세 s로 */
+      place(s, dt) {
+        plane.position.set(s.pos.x, s.pos.y, s.pos.z);
+        plane.rotation.set(s.pitch, s.heading, -s.bank);
+        for (const sp of v.mesh.spinners) sp.rotation.z += s.speed * dt * 2;
+        shadow.position.set(s.pos.x, 0.2, s.pos.z);
+        v.label?.position.set(s.pos.x, s.pos.y + MU.labelHeightM, s.pos.z);
+      },
+      // 카메라: 비행기 진행 방향(요)만 따라감 — 롤까지 따라가면 화면이 같이 기울어 어지러움
+      goal(s) {
+        return v.camGoal.set(
+          s.pos.x + Math.sin(s.heading) * v.distanceM,
+          s.pos.y + C.heightM,
+          s.pos.z + Math.cos(s.heading) * v.distanceM);
+      },
+      follow(s, dt, followCamera) {
+        if (followCamera) cam.position.lerp(v.goal(s), 1 - Math.exp(-C.followPerS * dt)); // 프레임레이트와 무관하게 부드럽게
+        cam.lookAt(s.pos.x, s.pos.y + 2, s.pos.z);
+      },
+      setVisible(on) {
+        plane.visible = shadow.visible = gates.visible = v.ground.mesh.visible = on;
+        if (v.label) v.label.visible = on;
+      },
+      dispose() {
+        for (const o of [plane, shadow, gates, boom.group]) scene.remove(o);
+        v.mesh?.dispose();
+        shadow.geometry.dispose(); shadow.material.dispose();
+        gates.traverse(o => o.geometry?.dispose());
+        v.ground.dispose();
+        if (v.label) { scene.remove(v.label); v.label.material.map.dispose(); v.label.material.dispose(); }
+      },
+    };
+    return v;
+  }
+
+  // 싱글: 카메라 하나, 비행기는 디자인 탭에서 고른 기체·색 (planeModels.js). 앞 = -Z. 모양만 다르고 성능·충돌은 같음
+  const single = makeViewer({ cam: camera, groundSizeM: 2 * W.viewFarM });
+  single.setPlane(DEFAULT_DESIGN.model, DEFAULT_DESIGN.color);
+  let collected = new Set();      // 이번 판에 통과한 고리 id (run.collected를 그대로 받음)
+
+  // 멀티 (setMulti ~ setSingle): 사람마다 viewer
+  let multi = null;               // { viewers: [] }
 
   // 효과 입자 (부스터 꼬리 흔적, 역부스터 연기, 고리 통과 반짝임). 한 InstancedMesh로 그림
   const particles = createParticles(scene);
@@ -176,25 +299,9 @@ export function createScene(container) {
   let emitAcc = 0;
   const tmpV = new THREE.Vector3();
 
-  // 그림자 원 (고도 감각용)
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(3, 20),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 }));
-  shadow.rotation.x = -Math.PI / 2;
-  scene.add(shadow);
-
-  // 카메라: 비행기 진행 방향(요)만 따라감 — 롤까지 따라가면 화면이 같이 기울어 어지러움
-  const camGoal = new THREE.Vector3();
-  const goal = s => camGoal.set(
-    s.pos.x + Math.sin(s.heading) * C.distanceM,
-    s.pos.y + C.heightM,
-    s.pos.z + Math.cos(s.heading) * C.distanceM);
-
-  // 폭발 효과: 불덩이 + 연기 + 파편. 1초 남짓 커지며 사라짐
-  const boom = makeExplosion();
-  scene.add(boom.group);
-
-  // 부스터: 날개 끝에서 하얀 흔적 / 역부스터: 꼬리에서 회색 연기. 시야각은 부스터가 많을수록 넓어짐 (속도감)
+  // 부스터: 날개 끝에서 하얀 흔적 / 역부스터: 꼬리에서 회색 연기. 시야각은 부스터가 많을수록 넓어짐 (속도감) — 싱글
   function updateEffects(s, dt, flying) {
+    const plane = single.plane;
     const moving = flying && !s.frozen && s.speed > 5;
     if (moving && (fxState.boosts > 0 || fxState.slow)) {
       emitAcc += dt * FX.trailEmitPerS;
@@ -220,12 +327,19 @@ export function createScene(container) {
     }
   }
 
+  const viewerOf = i => multi ? multi.viewers[i] : single;
+
   return {
-    explode(pos) { boom.start(pos); },
-    clearExplosion() { boom.stop(); },
-    snapCamera(s) { camera.position.copy(goal(s)); particles.clear(); },
-    /** 비행기 디자인 바꾸기 (모양만) */
-    setPlane,
+    /** 폭발 (i = 멀티 플레이어 순번, 싱글 0) */
+    explode(pos, i = 0) { viewerOf(i)?.boom.start(pos); },
+    clearExplosion(i = null) {
+      if (i != null) return viewerOf(i)?.boom.stop();
+      single.boom.stop();
+      for (const v of multi?.viewers ?? []) v.boom.stop();
+    },
+    snapCamera(s, i = 0) { const v = viewerOf(i); v.camera.position.copy(v.goal(s)); if (!multi) particles.clear(); },
+    /** 비행기 디자인 바꾸기 (모양만, 싱글) */
+    setPlane: (model, color) => single.setPlane(model, color),
     /** 부스터 개수·역부스터 여부 → 꼬리 흔적·시야각 효과 */
     setEffects(e) { fxState = e; },
     /** 고리 통과 반짝임: 고리 위치 r {x,y,z} */
@@ -236,54 +350,139 @@ export function createScene(container) {
           FX.ringBurstLifeS, 0.9, Math.random() < 0.5 ? 0xff4fd8 : 0xfff0a0);
       }
     },
-    /** 이번 판에 통과한 고리 집합 (숨김 처리용) */
+    /** 이번 판에 통과한 고리 집합 (숨김 처리용, 싱글) */
     setCollectedRings(set) { collected = set; },
     setDestination(id) {
+      destId = id;
       setRingDestination(id);   // 고리 방향은 목적지를 바라보므로 새로 만듦
       clearRings();
       const a = id && airportById(id);
       beacon.visible = !!a;
-      gates.clear();
-      if (!a) return;
-      beacon.position.set(a.x, 200, a.z);
-      const ap = approachInfo(a);
-      const slope = Math.tan(G.glideSlopeDeg * Math.PI / 180);
-      for (let k = 1; k <= G.gateCount; k++) {
-        const d = k * G.gateSpacingM;
-        // 활공 경로가 틀 가운데를 지나게. 활주로 가까이는 땅에 묻히지 않게 아래 변을 1 m에서 자름
-        const pathY = d * slope;
-        const bottom = Math.max(1, pathY - G.gateHeightM / 2), top = Math.max(bottom + 20, pathY + G.gateHeightM / 2);
-        const g = makeGate(G.gateWidthM, top - bottom, gateMat);
-        g.position.set(ap.threshold.x - ap.landDir.x * d, bottom, ap.threshold.z - ap.landDir.z * d);
-        g.rotation.y = compassToHeading(ap.compass);
-        gates.add(g);
-      }
-      gates.userData.center = { x: a.x, z: a.z };
+      if (a) beacon.position.set(a.x, 200, a.z);
+      buildGates(single.gates, a || null);
+      for (const v of multi?.viewers ?? []) buildGates(v.gates, a ? laneAirport(a, v.lane) : null);
     },
+
+    /**
+     * 멀티 시작: players = [{ lane, model, color, nickname, slotColor }] (칸 순서). 평행 활주로는 world.setRunwayLanes로 먼저 바꿔 둠
+     * laneColors = 활주로 1~4번 색 (사람이 없는 번호는 null)
+     */
+    setMulti(players, laneColors) {
+      this.setSingle();
+      rebuildRunways(laneColors);
+      scene.fog.near = MU.fogNearM; scene.fog.far = MU.fogFarM;
+      single.setVisible(false);
+      const n = players.length;
+      const viewers = players.map(p => {
+        const cam = new THREE.PerspectiveCamera(MU.fovDegByPlayers[n] ?? FX.fovBaseDeg, 1, 0.5, MU.viewFarM);
+        const v = makeViewer({ cam, groundSizeM: 2 * MU.viewFarM, lane: p.lane });
+        v.distanceM = MU.cameraDistanceMByPlayers[n] ?? C.distanceM;
+        v.setPlane(p.model, p.color, true);
+        v.label = makeLabel(p.nickname, p.slotColor);
+        scene.add(v.label);
+        return v;
+      });
+      multi = { viewers };
+      renderer.setPixelRatio(Math.min(devicePixelRatio, MU.maxPixelRatio));
+      this.setDestination(destId);
+    },
+    /** 멀티 끝: 싱글 화면으로 (활주로는 world.setRunwayLanes(1) 뒤에 부름) */
+    setSingle() {
+      if (multi) for (const v of multi.viewers) v.dispose();
+      const was = !!multi;
+      multi = null;
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      scene.fog.near = W.fogNearM; scene.fog.far = W.fogFarM;
+      single.setVisible(true);
+      single.ground.key = '';
+      if (was) { rebuildRunways(); this.setDestination(destId); }
+    },
+    get isMulti() { return !!multi; },
+
     render(s, dt, followCamera) {
-      const gx = Math.round(s.pos.x / GROUND_CELL_M) * GROUND_CELL_M, gz = Math.round(s.pos.z / GROUND_CELL_M) * GROUND_CELL_M;
-      ground.position.set(gx, 0, gz);
-      if (gx + ',' + gz !== groundKey) { groundKey = gx + ',' + gz; paintGround(gx, gz); pruneChunks(s.pos.x, s.pos.z); }
-      updateChunks(s.pos.x, s.pos.z);
-      updateRings(s.pos.x, s.pos.z);
-      for (const c of clouds) c.position.set(wrap(c.userData.base.x, s.pos.x), c.userData.base.y, wrap(c.userData.base.z, s.pos.z));
-      const gc = gates.userData.center;
-      gates.visible = !!gc && Math.hypot(s.pos.x - gc.x, s.pos.z - gc.z) < G.showWithinM;
-      plane.position.set(s.pos.x, s.pos.y, s.pos.z);
-      plane.rotation.set(s.pitch, s.heading, -s.bank);
-      for (const sp of planeMesh.spinners) sp.rotation.z += s.speed * dt * 2;
+      const ground = single.ground;
+      if (ground.follow(s.pos.x, s.pos.z)) pruneChunks(s.pos.x, s.pos.z);
+      const loadR = radiusChunks(W.chunkLoadRadiusM);
+      updateChunks([s.pos], loadR);
+      updateRings([s.pos], loadR);
+      showRings(collected);
+      placeClouds(s.pos);
+      single.gates.visible = gatesNear(single.gates, s.pos);
+      single.place(s, dt);
       updateEffects(s, dt, followCamera);
-      shadow.position.set(s.pos.x, 0.2, s.pos.z);
-      boom.update(dt);
-      if (followCamera) camera.position.lerp(goal(s), 1 - Math.exp(-C.followPerS * dt)); // 프레임레이트와 무관하게 부드럽게
-      camera.lookAt(s.pos.x, s.pos.y + 2, s.pos.z);
+      single.boom.update(dt);
+      single.follow(s, dt, followCamera);
       renderer.render(scene, camera);
+    },
+
+    /**
+     * 멀티 칸 그리기. views[i] = { pose, rect: { x, y, w, h } (CSS px, 왼쪽 위 기준), collected, follow }
+     * views 순서 = setMulti의 players 순서
+     */
+    renderSplit(views, dt) {
+      if (!multi) return;
+      const vs = multi.viewers;
+      const pts = views.map(v => v.pose.pos);
+      const loadR = radiusChunks(MU.chunkLoadRadiusM);
+      let moved = false;
+      views.forEach((v, i) => { if (vs[i].ground.follow(v.pose.pos.x, v.pose.pos.z)) moved = true; });
+      if (moved) pruneChunksAround(pts);
+      updateChunks(pts, loadR);
+      updateRings(pts, loadR);
+
+      views.forEach((v, i) => { vs[i].place(v.pose, dt); vs[i].boom.update(dt); });
+      particles.update(dt);
+
+      const H = innerHeight;
+      renderer.setScissorTest(true);
+      views.forEach((v, i) => {
+        const me = vs[i], r = v.rect;
+        vs.forEach((o, j) => {
+          o.ground.mesh.visible = j === i;
+          o.gates.visible = j === i && gatesNear(o.gates, v.pose.pos);
+          o.setOpacity(j === i ? 1 : MU.otherPlaneOpacity);
+          o.label.visible = j !== i;
+        });
+        showRings(v.collected);
+        placeClouds(v.pose.pos);
+        const aspect = r.w / Math.max(1, r.h);
+        if (Math.abs(me.camera.aspect - aspect) > 1e-3) { me.camera.aspect = aspect; me.camera.updateProjectionMatrix(); }
+        me.follow(v.pose, dt, v.follow !== false);
+        renderer.setViewport(r.x, H - r.y - r.h, r.w, r.h);
+        renderer.setScissor(r.x, H - r.y - r.h, r.w, r.h);
+        renderer.render(scene, me.camera);
+      });
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, innerWidth, innerHeight);
     },
   };
 }
 
+// 닉네임표 (멀티): 자리 색 바탕 글자. 화면에서 늘 같은 크기 (멀리 있어도 읽히게)
+function makeLabel(text, color) {
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d');
+  const font = 'bold 44px "Malgun Gothic", sans-serif';
+  g.font = font;
+  const w = Math.ceil(g.measureText(text).width) + 36;
+  c.width = w; c.height = 64;
+  g.font = font;
+  g.fillStyle = color;
+  g.beginPath(); g.roundRect(0, 0, w, 64, 18); g.fill();
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, w / 2, 34);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, sizeAttenuation: false, fog: false, depthTest: false, transparent: true }));
+  const h = 0.05;
+  s.scale.set(h * w / 64, h, 1);
+  s.renderOrder = 10;
+  return s;
+}
+
 // 활주로 한 개: 아스팔트 + 중앙선 + 양 끝 시작선 줄무늬. 그룹 안에서는 -Z 방향으로 뻗음
-function makeRunway(a) {
+// lane (멀티 평행 활주로): { no: 번호, color: 자리 색(사람이 없으면 null), look: 쓰는 방향 +1/-1 } → 양옆 색 띠 + 진입하는 끝에 번호
+function makeRunway(a, lane = null) {
   const g = new THREE.Group();
   const L = a.runwayLength, Wd = a.runwayWidth;
   const flat = (w, h, color, x, z, y) => {
@@ -301,9 +500,32 @@ function makeRunway(a) {
       flat(Wd / 18, 25, 0xffffff, x, end * (L / 2 - 20), 0.15);
     }
   }
+  if (lane) {
+    if (lane.color) for (const side of [-1, 1]) flat(2.5, L, lane.color, side * (Wd / 2 - 1.25), 0, 0.12);
+    // 번호: 이 활주로로 들어오는 사람이 똑바로 읽게 (그룹 안 -Z = 활주로 방향. look이 -1이면 반대 끝에서 들어옴)
+    const tex = makeNumberTexture(lane.no, lane.color);
+    const num = new THREE.Mesh(new THREE.PlaneGeometry(Wd * 0.7, Wd * 0.7), new THREE.MeshLambertMaterial({ map: tex, transparent: true }));
+    num.rotation.x = -Math.PI / 2;
+    if (lane.look < 0) num.rotation.z = Math.PI;
+    num.position.set(0, 0.16, lane.look * (L / 2 - 20 - 25));
+    g.add(num);
+  }
   g.position.set(a.x, 0, a.z);
   g.rotation.y = compassToHeading(a.runwayHeading);
   return g;
+}
+
+// 활주로 번호 글자 (자리 색, 사람이 없는 번호는 흰색)
+function makeNumberTexture(no, color) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.font = 'bold 110px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = color ?? '#ffffff';
+  g.fillText(String(no), 64, 70);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 // 창문 텍스처: 한 칸 = 창문 1개. 건물 크기에 맞춰 반복시킴

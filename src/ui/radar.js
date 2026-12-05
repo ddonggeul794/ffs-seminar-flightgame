@@ -6,14 +6,17 @@ const R = gameplay.radar;
 const G = gameplay.guide;
 const DEG = Math.PI / 180;
 
-export function createRadar(canvas) {
-  const size = R.sizePx;
+/** opts: 멀티 칸의 작은 레이더 { sizePx, rangeM } (없으면 싱글 설정값) */
+export function createRadar(canvas, opts = {}) {
+  const size = opts.sizePx ?? R.sizePx;
+  const rangeM = opts.rangeM ?? R.rangeM;
+  const small = size < 200;
   const dpr = Math.min(devicePixelRatio, 2);
   canvas.width = canvas.height = size * dpr;
   canvas.style.width = canvas.style.height = size + 'px';
   const g = canvas.getContext('2d');
   const c = size / 2, rad = c - 4;
-  const scale = rad / R.rangeM;   // [px/m]
+  const scale = rad / rangeM;   // [px/m]
 
   // 세계 좌표 → 레이더 화면 (비행기 중심, 진행 방향이 위)
   let px = 0, pz = 0, cosH = 1, sinH = 0;
@@ -24,9 +27,21 @@ export function createRadar(canvas) {
     return { x: c + right * scale, y: c - fwd * scale };
   }
 
+  // 가운데 비행기 + 범위 글자
+  function drawSelf() {
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.moveTo(c, c - 9); g.lineTo(c + 7, c + 7); g.lineTo(c, c + 3); g.lineTo(c - 7, c + 7); g.closePath(); g.fill();
+    if (small) return;
+    g.font = '11px sans-serif'; g.fillStyle = 'rgba(200,220,255,0.7)'; g.textAlign = 'center';
+    g.fillText(`${rangeM / 1000} km`, c, size - 14);
+  }
+
   return {
-    /** flight: 비행 상태, dest: 목적지 공항, obstacles: 주변 장애물 목록, rings: 주변 고리, collected: 통과한 고리 id */
-    draw(flight, dest, obstacles, rings = [], collected = new Set()) {
+    /**
+     * flight: 비행 상태, dest: 목적지 공항(멀티는 내 번호 활주로 = laneAirport), obstacles: 주변 장애물 목록, rings: 주변 고리, collected: 통과한 고리 id
+     * others: 멀티의 다른 플레이어 [{ x, z, color }] → 색 점
+     */
+    draw(flight, dest, obstacles, rings = [], collected = new Set(), others = []) {
       px = flight.pos.x; pz = flight.pos.z;
       const hd = headingToCompass(flight.heading) * DEG;   // 나침반 방향 [rad]
       cosH = Math.cos(hd); sinH = Math.sin(hd);
@@ -85,14 +100,22 @@ export function createRadar(canvas) {
       g.beginPath(); g.moveTo(r0.x, r0.y); g.lineTo(r1.x, r1.y); g.stroke();
       g.restore();
 
+      // 다른 플레이어: 자리 색 점 (범위 밖이면 가장자리에)
+      for (const o of others) {
+        const p = toScreen(o.x, o.z);
+        const d = Math.hypot(p.x - c, p.y - c), k = d > rad - 5 ? (rad - 5) / d : 1;
+        g.fillStyle = o.color; g.strokeStyle = '#fff'; g.lineWidth = 1.5;
+        g.beginPath(); g.arc(c + (p.x - c) * k, c + (p.y - c) * k, 4.5, 0, Math.PI * 2); g.fill(); g.stroke();
+      }
+
       // 테두리 + 방위 글자 (N이 실제 북쪽)
       g.strokeStyle = 'rgba(160, 230, 190, 0.8)'; g.lineWidth = 2;
       g.beginPath(); g.arc(c, c, rad, 0, Math.PI * 2); g.stroke();
-      g.font = 'bold 13px "Malgun Gothic", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      for (const [label, b] of [['N', 0], ['E', 90], ['S', 180], ['W', 270]]) {
+      g.font = `bold ${small ? 10 : 13}px "Malgun Gothic", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const [label, b] of small ? [['N', 0]] : [['N', 0], ['E', 90], ['S', 180], ['W', 270]]) {
         const a = (b * DEG) - hd;
         g.fillStyle = label === 'N' ? '#ff7a70' : 'rgba(220, 235, 255, 0.85)';
-        g.fillText(label, c + Math.sin(a) * (rad - 12), c - Math.cos(a) * (rad - 12));
+        g.fillText(label, c + Math.sin(a) * (rad - (small ? 9 : 12)), c - Math.cos(a) * (rad - (small ? 9 : 12)));
       }
 
       // 목적지가 범위 밖이면 가장자리에 큰 노란 화살표 + 거리
@@ -100,11 +123,13 @@ export function createRadar(canvas) {
       const dd = Math.hypot(dp.x - c, dp.y - c);
       if (dd > rad - 6) {
         const ang = Math.atan2(dp.x - c, -(dp.y - c));   // 위 = 0, 시계방향
-        const ex = c + Math.sin(ang) * (rad - 18), ey = c - Math.cos(ang) * (rad - 18);
+        const ex = c + Math.sin(ang) * (rad - (small ? 13 : 18)), ey = c - Math.cos(ang) * (rad - (small ? 13 : 18));
         g.save(); g.translate(ex, ey); g.rotate(ang);
         g.fillStyle = '#ffd23f'; g.strokeStyle = '#000'; g.lineWidth = 1.5;
+        if (small) g.scale(0.7, 0.7);
         g.beginPath(); g.moveTo(0, -14); g.lineTo(11, 8); g.lineTo(0, 3); g.lineTo(-11, 8); g.closePath(); g.fill(); g.stroke();
         g.restore();
+        if (small) return drawSelf();   // 작은 레이더는 거리 글자 없이 (칸 HUD에 남은 거리가 있음)
         const lx = c + Math.sin(ang) * (rad - 44), ly = c - Math.cos(ang) * (rad - 44);
         const label = `${dest.name} ${(Math.hypot(dest.x - px, dest.z - pz) / 1000).toFixed(1)}km`;
         g.font = 'bold 12px "Malgun Gothic", sans-serif';
@@ -112,11 +137,7 @@ export function createRadar(canvas) {
         g.fillStyle = '#ffd23f'; g.fillText(label, lx, ly);
       }
 
-      // 가운데 비행기
-      g.fillStyle = '#ffffff';
-      g.beginPath(); g.moveTo(c, c - 9); g.lineTo(c + 7, c + 7); g.lineTo(c, c + 3); g.lineTo(c - 7, c + 7); g.closePath(); g.fill();
-      g.font = '11px sans-serif'; g.fillStyle = 'rgba(200,220,255,0.7)';
-      g.fillText(`${R.rangeM / 1000} km`, c, size - 14);
+      drawSelf();
     },
   };
 }

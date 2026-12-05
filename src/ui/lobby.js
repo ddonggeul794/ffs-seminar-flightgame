@@ -1,6 +1,7 @@
 // PC 로비 화면 (멀티 명세 4장): 방 QR 하나 + P1~P4 자리 칸. 칸마다 자리 색 테두리, 닉네임, 비행기 회전 미리보기, 준비 표시
 // 칸은 한 번만 만들고 내용만 바꿈 (주기적으로 갱신돼도 "비우기" 클릭이 사라지지 않게)
 // 미리보기: WebGL 렌더러 하나로 자리마다 그려서 칸의 2D 캔버스에 옮김 (렌더러를 4개 만들지 않음)
+// 화면 두 가지: 자리(slots) → [코스 선택 →] → 코스(course: 프로그램·목적지, 모두 준비면 [출발 ▶]). 코스를 고르는 동안에도 QR로 참가 가능
 import * as THREE from 'three';
 import { buildPlane, modelName, colorName } from '../game/planeModels.js';
 import gameplay from '../../config/gameplay.json';
@@ -9,10 +10,39 @@ const M = gameplay.multi;
 const PREVIEW_W = 240, PREVIEW_H = 140;
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function createLobby({ room, qrDataUrl, onBack }) {
+export function createLobby({ room, qrDataUrl, onBack, onSolo, onStart, programs, destinations, course, fmtTime }) {
   const $ = id => document.getElementById(id);
   const el = $('lobby');
   let visible = false, lastQrCode = null;
+  let mode = 'slots';   // slots | course
+
+  // ---- 코스 선택 ----
+  const progBtns = Object.entries(programs).map(([id, name]) => {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.onclick = () => { course.program = id; renderCourse(); };
+    $('lcPrograms').appendChild(b);
+    return [id, b];
+  });
+  const destBtns = destinations.map(d => {
+    const b = document.createElement('button');
+    b.innerHTML = `<b>${esc(d.name)}</b><span class="dim">${esc(d.region)} · ${fmtTime(d.targetTimeSec * 1000, false)}</span>`;
+    b.onclick = () => { course.dest = d.id; renderCourse(); };
+    $('lcDests').appendChild(b);
+    return [d.id, b];
+  });
+  function renderCourse() {
+    for (const [id, b] of progBtns) b.classList.toggle('active', id === course.program);
+    for (const [id, b] of destBtns) b.classList.toggle('active', id === course.dest);
+  }
+  function setMode(m) {
+    mode = m;
+    $('lobbySlots').classList.toggle('hidden', m !== 'slots');
+    $('lobbyCourse').classList.toggle('hidden', m !== 'course');
+    room.setPhase(m === 'course' ? 'course' : 'lobby');   // 폰: "PC에서 코스를 고르는 중"
+    renderCourse();
+    render();
+  }
 
   // ---- 자리 칸 4개 ----
   const cards = room.slots.map(s => {
@@ -109,13 +139,28 @@ export function createLobby({ room, qrDataUrl, onBack }) {
     const ps = room.players, readyN = ps.filter(s => s.ready && room.isOnline(s)).length;
     $('lobbySummary').textContent = !ps.length ? `폰 ${M.minPlayers}~${M.maxPlayers}대가 들어오면 시작할 수 있어요`
       : `참가 ${ps.length}명 · 준비 ${readyN}명` + (ps.length < M.minPlayers ? ` — ${M.minPlayers}명 이상 필요해요` : room.allReady ? ' — 모두 준비됐어요!' : ' — 모두 준비되기를 기다려요');
-    const next = $('lobbyNextBtn');
-    next.disabled = true;   // 코스 선택·출발은 다음 단계(M2)에서 연결
-    next.textContent = room.allReady ? '코스 선택 → (M2에서 열려요)' : '코스 선택 →';
+    const enough = ps.length >= M.minPlayers;
+    const next = $('lobbyNextBtn'), back = $('lobbyBackBtn');
+    if (mode === 'slots') {
+      next.disabled = !enough;
+      next.textContent = '코스 선택 →';
+      back.textContent = '← 처음 화면';
+    } else {
+      next.disabled = !room.allReady;
+      next.textContent = room.allReady ? '출발 ▶' : '출발 ▶ (모두 준비되면)';
+      back.textContent = '← 자리로';
+      $('lcPlayers').innerHTML = ps.map(s => `<span class="chip" style="--c:${s.color}">P${s.slot} ${esc(s.nickname)} ${!room.isOnline(s) ? '📵' : s.ready ? '✔' : '…'}</span>`).join('');
+    }
+    $('lobbySoloBtn').style.display = ps.length === 1 ? '' : 'none';   // 1명만 남으면 (명세 5.4)
   }
 
   room.onChange = render;
-  $('lobbyBackBtn').onclick = onBack;
+  $('lobbyBackBtn').onclick = () => mode === 'course' ? setMode('slots') : onBack();
+  $('lobbyNextBtn').onclick = () => {
+    if (mode === 'slots') { if (room.players.length >= M.minPlayers) setMode('course'); return; }
+    if (room.allReady && course.dest) onStart({ program: course.program, destId: course.dest });
+  };
+  $('lobbySoloBtn').onclick = onSolo;
   setInterval(render, 300);   // 끊김 표시는 시간이 지나면서 바뀌므로 주기적으로도
 
   return {
@@ -123,6 +168,7 @@ export function createLobby({ room, qrDataUrl, onBack }) {
       if (!renderer) initPreview();
       visible = true;
       el.classList.remove('hidden');
+      setMode('slots');
       lastQrCode = null;
       for (const c of cards) c.key = '';
       render();

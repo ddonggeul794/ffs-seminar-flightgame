@@ -30,6 +30,7 @@ button { font: inherit; color: inherit; touch-action: none; }
 #side button { flex: 1; border-radius: 16px; border: 2px solid #3a6fd8; background: #1d2a40; font-size: 18px; font-weight: bold; }
 #side button.pressed { background: #3a6fd8; }
 #restartBtn { border-color: #ff6b6b !important; }
+body.multi #restartBtn { display: none; }
 #restartBtn.pressed { background: #9b1c27 !important; }
 #wakeText { font-size: 11px; text-align: center; opacity: .7; }
 

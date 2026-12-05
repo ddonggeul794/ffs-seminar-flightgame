@@ -166,13 +166,23 @@
       </div>
     </div>
     <div id="lobbySlots"></div>
+    <!-- 코스 선택 (멀티 명세 5장): PC 마우스로 프로그램·목적지 → 모두 준비면 출발 -->
+    <div id="lobbyCourse" class="hidden">
+      <div class="lcRow"><span class="lcLabel">프로그램</span><div id="lcPrograms" class="lcBtns"></div></div>
+      <div class="lcLabel">목적지 <span class="dim">(목표 시간)</span></div>
+      <div id="lcDests"></div>
+      <div id="lcPlayers"></div>
+    </div>
     <div class="lobbyFoot">
       <button id="lobbyBackBtn" class="btn secondary">← 처음 화면</button>
       <div id="lobbySummary"></div>
+      <button id="lobbySoloBtn" class="btn secondary">혼자 하기로</button>
       <button id="lobbyNextBtn" class="btn go" disabled>코스 선택 →</button>
     </div>
   </div>
 </div>
+<!-- 멀티 레이스 화면 분할 HUD (splitHud.js) -->
+<div id="splitHud" class="hidden"></div>
 <!-- 메인 화면 (명세 4장, 11장): [비행 시작 | 기록 순위 | 비행기 디자인 | (운영자) 구절 관리] -->
 <div id="setup">
   <div class="panel">

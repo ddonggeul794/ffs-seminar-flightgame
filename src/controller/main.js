@@ -11,6 +11,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const params = new URLSearchParams(location.search);
 // 같이 하기 방 QR로 열렸나 (controller.html?room=코드&multi=1). 멀티면 hello 대신 join, 로비 화면 (lobby.js)
 const MULTI = params.get('multi') === '1';
+if (MULTI) document.body.classList.add('multi');   // 같이 하기: "다시 시작" 버튼 없음 (레이스는 PC가 진행)
 let lobby = null;
 
 const state = {
@@ -112,6 +113,7 @@ function onMessage(msg) {
     case 'state':
       if (msg.phase !== state.phase) state.confirmRestart = false;   // 단계가 바뀌면 확인 창은 닫음
       state.phase = msg.phase;
+      state.countN = typeof msg.n === 'number' ? msg.n : null;   // 같이 하기 출발 카운트다운 숫자 (0 = 출발!)
       // 미리 받아 둔 문제면 바로 띄움 (문제 본문 메시지를 기다리지 않음)
       if (msg.phase === 'quiz' && msg.quizId && state.quiz?.quizId !== msg.quizId && state.nextQuiz?.quizId === msg.quizId) {
         showQuiz(state.nextQuiz);
@@ -336,7 +338,7 @@ document.addEventListener('visibilitychange', () => {
 // 화면 표시
 // =====================================================================
 let warnText = '';
-const PHASE_LABEL = { lobby: 'PC: 대기 중', flying: '비행 중', gameover: '💥 추락', quiz: '퀴즈', countdown: '곧 재개', result: '도착!' };
+const PHASE_LABEL = { lobby: 'PC: 대기 중', course: 'PC: 코스 고르는 중', flying: '비행 중', gameover: '💥 추락', quiz: '퀴즈', countdown: '곧 재개', result: '도착!' };
 
 function draw() {
   const connected = !!(conn && conn.open);
@@ -372,7 +374,11 @@ function draw() {
   // 재개 대기 1초: 숫자 없이 "부스트 온!" (결과를 못 받았으면 "곧 재개")
   const cd = connected && state.phase === 'countdown';
   $('countdown').classList.toggle('show', cd);
-  if (cd) {
+  if (cd && state.countN != null) {
+    // 같이 하기 출발 카운트다운 (퀴즈 재개 대기와 같은 덮개를 씀)
+    const html = `<span class="boost">${state.countN > 0 ? state.countN : '출발!'}</span><small>${state.countN > 0 ? '스로틀은 0에 두고 신호를 기다리세요' : '스로틀을 올리세요!'}</small>`;
+    if ($('countdown').innerHTML !== html) $('countdown').innerHTML = html;
+  } else if (cd) {
     const ok = state.quizResult?.correct;
     const big = ok === true ? '🚀 부스트 온!' : ok === false ? '🐢 역부스터' : '곧 재개';
     const html = `<span class="${ok === false ? 'slow' : 'boost'}">${big}</span><small>폰을 수평으로 · 스로틀 확인</small>`;

@@ -297,6 +297,22 @@
     "offlineAfterMs": 3000,
     "nicknameMaxLen": 20,
     "_serverTimeoutMs": "폰 참가 때 Supabase(로그인 확인·익명 로그인·프로필) 한 단계를 이만큼 기다리고 넘으면 오류 표시",
-    "serverTimeoutMs": 10000
+    "serverTimeoutMs": 10000,
+    "_race": "M2 화면 분할 레이스. 평행 활주로 laneSpacingM 간격 4개(중심선 사이, 건물 금지 구역 sideClearM 안에 들어가야 함). 출발 카운트다운 countdownS초. 다른 사람 비행기 투명도 otherPlaneOpacity. 멀티는 카메라가 2~4개라 시야 거리(viewFarM)·안개·청크 반경을 싱글보다 줄임 (안개 끝 fogFarM 너머는 어차피 안 보이므로 viewFarM·청크 반경도 거기에 맞춤 — 그리는 건물 수가 프레임을 좌우함). 인원별 세로 시야각 fovDegByPlayers·카메라 거리 cameraDistanceMByPlayers (3명은 칸이 세로로 길어 따로). 모두 끝난 뒤 endDelayMs 뒤에 끝 화면",
+    "laneSpacingM": 60,
+    "countdownS": 3,
+    "otherPlaneOpacity": 0.45,
+    "labelHeightM": 4.5,
+    "viewFarM": 2300,
+    "fogNearM": 300,
+    "fogFarM": 2200,
+    "chunkLoadRadiusM": 2200,
+    "fovDegByPlayers": { "2": 72, "3": 80, "4": 60 },
+    "cameraDistanceMByPlayers": { "2": 18, "3": 20, "4": 18 },
+    "radarSizePx": 150,
+    "radarRangeM": 3000,
+    "endDelayMs": 2500,
+    "_maxPixelRatio": "멀티 화면 해상도 배율 상한 (카메라 여러 개라 그리기 부담을 줄임). 싱글은 2",
+    "maxPixelRatio": 1
   }
 }

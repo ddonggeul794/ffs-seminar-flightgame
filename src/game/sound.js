@@ -119,6 +119,7 @@ export const sfx = {
   crash()     { noise(0, 1.6, 2500, 1); tone(90, 0, 1.2, 'sawtooth', 0.4, 30); },
   stall()     { tone(1000, 0, 0.08, 'square', 0.15); tone(1000, 0.12, 0.08, 'square', 0.15); },
   click()     { tone(1200, 0, 0.04, 'square', 0.08); },
+  count(go)   { tone(go ? 1320 : 660, 0, go ? 0.45 : 0.15, 'square', 0.2); },   // 멀티 출발 카운트다운 3·2·1 / 출발!
 };
 
 export const isMuted = () => muted;

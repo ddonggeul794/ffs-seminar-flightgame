@@ -240,6 +240,53 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 .lobbyFoot { display: flex; gap: 14px; align-items: center; margin-top: 18px; }
 .lobbyFoot .btn { padding: 13px 20px; font-size: 16px; }
 #lobbySummary { flex: 1; text-align: center; font-weight: bold; }
+#lobbySlots.hidden, #lobbyCourse.hidden { display: none; }
+#lobbyCourse { margin-top: 18px; }
+.lcRow { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+.lcLabel { font-weight: bold; margin-bottom: 6px; }
+.lcRow .lcLabel { margin: 0; }
+.lcBtns { display: flex; gap: 8px; }
+.lcBtns button, #lcDests button { border: 2px solid #cfd6e2; background: #f7f8fb; border-radius: 10px; padding: 8px 16px; font-size: 16px; cursor: pointer; }
+.lcBtns button.active, #lcDests button.active { border-color: #1d6fd8; background: #e6f0ff; font-weight: bold; }
+#lcDests { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+#lcDests button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+#lcDests button span { font-size: 13px; }
+#lcPlayers { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+#lcPlayers .chip { border: 3px solid var(--c); border-radius: 999px; padding: 4px 12px; font-weight: bold; }
+
+/* ---- 멀티 레이스 화면 분할 HUD (splitHud.js) — 3D 칸 위의 글자. 싱글 HUD는 숨김 ---- */
+body.racing #hud, body.racing #topCenter, body.racing #radar, body.racing #message, body.racing #effectBadge, body.racing #phoneBox, body.racing #toast, body.racing #helpHint { display: none !important; }
+#splitHud { position: fixed; inset: 0; z-index: 5; pointer-events: none; font-family: "Malgun Gothic", sans-serif; color: #fff; }
+#splitHud.hidden { display: none; }
+.shCell { position: absolute; box-shadow: inset 0 0 0 4px var(--slot); overflow: hidden; }
+.shTag { position: absolute; top: 0; left: 0; background: var(--slot); padding: 5px 14px 6px 10px; border-radius: 0 0 12px 0; font-weight: bold; font-size: 18px; max-width: 70%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shTime { position: absolute; top: 40px; left: 12px; font: bold 30px Consolas, monospace; text-shadow: 0 2px 4px rgba(0,0,0,.7); }
+.shStats { position: absolute; left: 12px; bottom: 12px; font-size: 15px; font-weight: bold; background: rgba(0,0,0,.45); padding: 5px 10px; border-radius: 8px; max-width: calc(100% - 190px); }
+.shMsg { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); font-size: 18px; font-weight: bold; text-shadow: 0 2px 4px rgba(0,0,0,.8); text-align: center; white-space: nowrap; }
+.shMsg.warn { color: #ffd23f; }
+.shRadar { position: absolute; right: 10px; bottom: 10px; }
+.shOver { position: absolute; inset: 4px; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(10,20,40,.55); text-align: center; }
+.shOver.show { display: flex; }
+.shOver b { font-size: 34px; }
+.shOver big { font: bold 40px Consolas, monospace; }
+.shOver small { font-size: 16px; opacity: .9; max-width: 90%; }
+.shOver.bad { background: rgba(80,10,10,.55); }
+.shOver.good { background: rgba(10,60,30,.55); }
+.shRank, .shCount, .shEnd, .shQuit { z-index: 2; }
+.shRank { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); display: flex; gap: 6px; }
+#splitHud[data-n="2"] .shRank, #splitHud[data-n="4"] .shRank { top: 50%; transform: translate(-50%, -50%); }
+.shRank span { background: rgba(0,0,0,.6); border: 2px solid var(--c); border-radius: 999px; padding: 2px 10px 2px 4px; font-weight: bold; font-size: 14px; white-space: nowrap; }
+.shRank i { font-style: normal; display: inline-block; background: var(--c); border-radius: 50%; width: 20px; height: 20px; line-height: 20px; text-align: center; margin-right: 4px; }
+.shCount { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; font-size: 160px; font-weight: 900; color: #ffd23f; text-shadow: 0 6px 18px rgba(0,0,0,.6); }
+.shCount.show { display: flex; }
+.shEnd { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #fff; color: #222; border-radius: 14px; padding: 22px 30px; min-width: 380px; pointer-events: auto; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+.shEnd.hidden { display: none; }
+.shEnd h2 { margin: 0 0 12px; }
+.shEndList { text-align: left; padding: 0; margin: 0 0 16px; list-style: none; }
+.shEndList .no { display: inline-block; width: 30px; }
+.shEndList li { border-left: 6px solid var(--c); padding: 6px 10px; margin: 6px 0; display: flex; justify-content: space-between; gap: 20px; font-size: 17px; font-weight: bold; }
+.shEndList .rec { font-family: Consolas, monospace; }
+.shQuit { position: absolute; right: 10px; top: 10px; pointer-events: auto; background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 8px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
 
 /* ---- 기록 순위 (처음 화면에서 엶) — 타이틀(100) 위 ---- */
 #rankScreen { position: fixed; inset: 0; z-index: 110; background: rgba(10,20,40,.85); display: flex; align-items: center; justify-content: center; padding: 20px; }

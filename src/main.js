@@ -19,6 +19,8 @@ import { KeyboardInput } from './input/KeyboardInput.js';
 import { PhoneInput } from './input/PhoneInput.js';
 import { MultiRoom } from './net/MultiRoom.js';
 import { createLobby } from './ui/lobby.js';
+import { createRace } from './game/race.js';
+import { createSplitHud } from './ui/splitHud.js';
 import { supabase } from './supabase/client.js';
 import { account, initAccount, signOut, updateNickname } from './supabase/account.js';
 import { getBest, saveRun, loadMyBests } from './supabase/records.js';
@@ -73,6 +75,14 @@ function frame(now) {
   const frameS = Math.max(0, (now - lastTime) / 1000);
   const dt = Math.min(frameS, 0.05);   // 입력·화면 효과용 (탭 전환 등으로 dt가 튀지 않게) [s]
   lastTime = now;
+
+  // 멀티 레이스 중엔 싱글 대신 레이스가 물리·화면을 맡음 (race.js)
+  if (race.active) {
+    updateEngine(false, 0, 0, false);
+    race.frame(now, frameS, dt);
+    requestAnimationFrame(frame);
+    return;
+  }
 
   for (const src of Object.values(sources)) src.update(dt);
   const p = me(), { run } = p;
@@ -723,7 +733,7 @@ addEventListener('keydown', e => {
   showToast(isMuted() ? '🔇 소리 꺼짐 (M으로 다시 켜기)' : '🔊 소리 켜짐');
 });
 addEventListener('keydown', e => {
-  if (e.code !== 'Escape' || titleScreen.isOpen() || lobby.isOpen()) return;
+  if (e.code !== 'Escape' || titleScreen.isOpen() || lobby.isOpen() || race.active) return;
   if (setup.classList.contains('hidden')) openSetup(me().run.destId ? 2 : 1);
   else if ($('resumeBtn').style.display !== 'none') closeSetup();
 });
@@ -733,7 +743,30 @@ addEventListener('keydown', e => {
 // 로비가 열린 동안 메뉴(#setup)는 가려 두고 물리는 계속 멈춤 (paused 그대로). 로비는 로그인 화면보다 위에 뜸
 // ---------------------------------------------------------------------
 const room = new MultiRoom();
-const lobby = createLobby({ room, qrDataUrl, onBack: goHome });
+const multiCourse = { program: choice.program, dest: choice.dest };   // 멀티 코스 (싱글 선택에서 시작, 따로 바뀜)
+const lobby = createLobby({
+  room, qrDataUrl, onBack: goHome, onSolo: closeLobby, onStart: startRace,
+  programs: PROGRAMS, destinations: destinations.filter(d => isOpen(d.id)), course: multiCourse, fmtTime,
+});
+
+// 멀티 레이스 (M2): 로비 [출발 ▶] → 화면 분할 비행 → [로비로]
+const race = createRace({ view, sfx, hud: createSplitHud({ root: $('splitHud'), fmtTime, onLobby: endRace }) });
+function startRace({ program, destId }) {
+  const seats = room.players;
+  if (seats.length < gameplay.multi.minPlayers) return;
+  lobby.hide();
+  quizView.hide();
+  room.startRace();
+  race.start({ seats, destId, program });
+}
+function endRace() {
+  race.stop();
+  room.endRace();
+  // 싱글 화면(로비 뒤)을 원래 목적지·카메라로
+  view.setDestination(me().run.destId || choice.dest);
+  view.snapCamera(me().flight);
+  lobby.show();
+}
 function openLobby() {
   room.open();
   setup.classList.add('hidden');
@@ -787,7 +820,7 @@ if (supabase) initAccount();
 
 // 개발 서버에서만: 브라우저 자동 테스트용 (배포 빌드에는 안 들어감)
 if (import.meta.env.DEV) window.__game = {
-  players, keyboard, phone, room, ringsWithin, account,
+  players, keyboard, phone, room, race, view, ringsWithin, account,
   get flight() { return me().flight; }, get run() { return me().run; }, get quiz() { return me().quiz.active; },
   onLanded: () => onLanded(me()),
 };

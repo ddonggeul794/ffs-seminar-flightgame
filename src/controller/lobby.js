@@ -152,12 +152,12 @@ export function createPhoneLobby({ code, prepareDevice, connect, disconnect, sen
   }
 
   let shownKey = '';
-  function renderLobby(connected) {
+  function renderLobby(connected, phase) {
     const w = st.welcome;
     const others = st.players.filter(p => p.slot !== w?.slot);
     const readyN = st.players.filter(p => p.ready && p.online).length;
     const info = !connected ? '' : !w ? '자리 받는 중...'
-      : `참가 ${st.players.length}명 · 준비 ${readyN}명` + (st.ready ? ' · PC에서 출발하기를 기다려요' : '');
+      : `참가 ${st.players.length}명 · 준비 ${readyN}명` + (phase === 'course' ? ' · PC에서 코스를 고르는 중' : '') + (st.ready ? ' · PC에서 출발하기를 기다려요' : '');
     const key = [connected, w?.slot, st.identity?.nickname, info, st.ready, st.plane.model, st.plane.color, others.map(p => p.slot + p.nickname + p.ready + p.online).join()].join('|');
     if (key === shownKey) return;
     shownKey = key;
@@ -219,13 +219,16 @@ export function createPhoneLobby({ code, prepareDevice, connect, disconnect, sen
 
     /** 매 프레임 (main.js draw): 다시 보내기 + 화면 */
     draw(connected, phase) {
-      const show = st.joined && (!st.welcome || !phase || phase === 'lobby');
+      // 레이스가 끝나고 로비로 돌아오면 준비가 풀림 (PC도 풀고, 다음 판 전에 영점 다시)
+      if (phase === 'lobby' && st.lastPhase && !['lobby', 'course'].includes(st.lastPhase)) { st.ready = false; sendState(); }
+      if (phase) st.lastPhase = phase;
+      const show = st.joined && (!st.welcome || !phase || phase === 'lobby' || phase === 'course');
       $('lobbyScreen').classList.toggle('show', show);
       if (!st.joined) return;
       const now = performance.now();
       if (connected && !st.welcome && now - st.lastJoinSent > M.resendMs) sendJoin();   // join이 빠졌을 수 있음
       if (connected && st.welcome && now - st.lastStateSent > M.resendMs) sendState();
-      if (show) renderLobby(connected);
+      if (show) renderLobby(connected, phase);
     },
 
     /** 연결 상태 글자는 main.js가 씀 (연결 중·오류) */

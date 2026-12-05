@@ -23,8 +23,9 @@ function freshStats() {
   return { collected: new Set(), quizCorrect: 0, quizTotal: 0, bonusMs: 0, boosts: [], slow: null, lastRing: null, pausedMs: 0, pauseAt: 0 };
 }
 
-export function startRun(run, flight, destId, program) {
-  const p = startPose();
+/** lane: 멀티의 서울 활주로 번호 (싱글 = 1) */
+export function startRun(run, flight, destId, program, lane = 1) {
+  const p = startPose(lane);
   placeFlight(flight, p.x, p.z, p.heading);
   Object.assign(run, { phase: 'ready', destId, program, startAt: 0, endAt: 0, reason: '', touchdown: null, ...freshStats() });
 }

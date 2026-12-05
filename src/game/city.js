@@ -118,6 +118,15 @@ export function pruneChunks(x, z) {
   }
 }
 
+/** 멀티: 여러 비행기 중 어느 것에서도 먼 청크만 지움 (points = [{ x, z }]) */
+export function pruneChunksAround(points) {
+  const cs = points.map(p => [chunkOf(p.x), chunkOf(p.z)]);
+  for (const key of cache.keys()) {
+    const [cx, cz] = key.split(',').map(Number);
+    if (cs.every(([pcx, pcz]) => Math.abs(cx - pcx) > KEEP_RADIUS_CHUNKS || Math.abs(cz - pcz) > KEEP_RADIUS_CHUNKS)) cache.delete(key);
+  }
+}
+
 /** 충돌·레이더용 색인 (기존 인터페이스 유지) */
 const worldIndex = {
   /** (x, z)가 있는 청크 + 인접 8청크의 장애물 */

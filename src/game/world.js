@@ -4,6 +4,7 @@ import airportsData from '../../config/airports.json';
 import gameplay from '../../config/gameplay.json';
 
 const W = gameplay.world;
+const MU = gameplay.multi;
 const DEG = Math.PI / 180;
 
 export const compassToHeading = deg => -deg * DEG;
@@ -46,15 +47,33 @@ export function onRunway(a, px, pz) {
   return Math.abs(along) <= a.runwayLength / 2 && Math.abs(across) <= a.runwayWidth / 2;
 }
 
-/** (px, pz)가 올라가 있는 활주로 (없으면 null) */
+// ---- 평행 활주로 (멀티 명세 2장·6장): 멀티는 공항마다 활주로 4개, 싱글은 1개 (지금 그대로) ----
+// 번호는 그 활주로를 쓰는 방향으로 보고 왼쪽부터 1~4: 서울은 이륙 방향, 목적지는 착륙 방향(approachInfo)
+// 4개 모두 원래 활주로의 건물 금지 구역 안에 들어가므로 도시 모양은 바뀌지 않음
+let laneCount = 1;
+export function setRunwayLanes(n) { laneCount = Math.max(1, n | 0); }
+export const runwayLanes = () => laneCount;
+
+/** 활주로 lane번(1~)을 원래 공항처럼 쓸 수 있게 옮긴 사본 (id·방향·크기 같음, 중심만 옆으로). 1개면 원래 공항 그대로 */
+export function laneAirport(a, lane, n = laneCount) {
+  if (n <= 1) return a;
+  const look = a === origin ? 1 : approachSign(a);
+  const off = (lane - (n + 1) / 2) * MU.laneSpacingM * look;
+  return { ...a, x: a.x + a.right.x * off, z: a.z + a.right.z * off, lane };
+}
+/** 공항의 활주로들 (멀티 = 4개) */
+export const lanesOf = a => laneCount <= 1 ? [a] : Array.from({ length: laneCount }, (_, i) => laneAirport(a, i + 1));
+
+/** (px, pz)가 올라가 있는 활주로의 공항 (없으면 null). 평행 활주로 어느 것이든 그 공항 */
 export function runwayAt(px, pz) {
-  return activeAirports().find(a => onRunway(a, px, pz)) ?? null;
+  return activeAirports().find(a => lanesOf(a).some(l => onRunway(l, px, pz))) ?? null;
 }
 
-/** 출발 위치: 서울 활주로 시작 끝에서 startOffsetM 안쪽, 활주로 방향을 봄 */
-export function startPose() {
-  const back = origin.runwayLength / 2 - W.startOffsetM;
-  return { x: origin.x - origin.dir.x * back, z: origin.z - origin.dir.z * back, heading: compassToHeading(origin.runwayHeading) };
+/** 출발 위치: 서울 활주로(lane번) 시작 끝에서 startOffsetM 안쪽, 활주로 방향을 봄 */
+export function startPose(lane = 1) {
+  const o = laneAirport(origin, lane);
+  const back = o.runwayLength / 2 - W.startOffsetM;
+  return { x: o.x - o.dir.x * back, z: o.z - o.dir.z * back, heading: compassToHeading(o.runwayHeading) };
 }
 
 /** 두 방향 차이 [°] (0~180) */
@@ -67,9 +86,12 @@ export function angleDiffDeg(a, b) {
  * 착륙 진입 정보: 서울에서 오는 방향에 맞는 활주로 끝을 고름 (양방향 착륙 허용)
  * 반환: landDir = 착륙하며 굴러갈 방향 단위벡터, threshold = 접지 시작점, compass = 착륙 방향 [°]
  */
+/** 목적지 활주로를 서울 쪽에서 들어오며 쓰면 +1 (활주로 방향 그대로), 반대 끝에서 들어오면 -1 */
+export function approachSign(a) {
+  return (a.x - origin.x) * a.dir.x + (a.z - origin.z) * a.dir.z >= 0 ? 1 : -1;
+}
 export function approachInfo(a) {
-  const toDest = { x: a.x - origin.x, z: a.z - origin.z };
-  const sign = toDest.x * a.dir.x + toDest.z * a.dir.z >= 0 ? 1 : -1;
+  const sign = approachSign(a);
   const landDir = { x: a.dir.x * sign, z: a.dir.z * sign };
   const back = a.runwayLength / 2;
   return {
