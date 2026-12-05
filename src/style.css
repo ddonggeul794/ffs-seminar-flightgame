@@ -132,7 +132,9 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 #login .panel { max-width: 420px; }
 #login .btn.wide { margin-top: 10px; }
 .btn.kakao { background: #fee500; color: #191919; font-weight: bold; }
-#emailForm { display: flex; flex-direction: column; gap: 8px; }
+#emailForm, #idLoginForm, #signupForm { display: flex; flex-direction: column; gap: 8px; }
+#idLoginForm input, #signupForm input { font: inherit; font-size: 15px; padding: 10px; border: 1px solid #ccd; border-radius: 8px; }
+#signupForm .note { margin-top: 0; text-align: left; }
 #emailForm input, #rankRoute { font: inherit; font-size: 15px; padding: 10px; border: 1px solid #ccd; border-radius: 8px; }
 #loginMsg { min-height: 20px; }
 #userBar { font-size: 13px; color: #555; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

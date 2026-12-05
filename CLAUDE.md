@@ -26,7 +26,7 @@
 - 키보드: W/S·↑↓ 피치, A/D·←→ 롤, 스로틀 Shift·E 올림 / Q 내림 (Ctrl은 Ctrl+W 탭 닫힘 때문에 제외), R 다시 시작, Esc 메뉴
 - 다른 도시 활주로에 부드럽게 접지하면 추락 아님(굴러가다 재이륙 가능), 기록은 불인정. 활주로 밖 땅·바다 접지/활주로 이탈 = 게임 오버
 - 최고 기록: 로그인하면 서버(`my_bests`), Supabase 설정(VITE_SUPABASE_URL/ANON_KEY)이 없으면 "오프라인 모드"로 localStorage. 착륙 기록은 한 판에 한 번 `saveLanding()`
-- 6단계: 로그인 화면(카카오 / 이메일 로그인·가입(닉네임) / 게스트) → 메인 탭 [비행 시작 | 기록 순위 | 비행기 디자인(8단계 자리) | 구절 관리(운영자만, 7단계 자리)]
+- 6단계: 로그인 화면 [로그인(아이디) | 회원가입(아이디·비번·닉네임) | 이메일·카카오] + 게스트. 아이디 계정 = `아이디@id.ffs-flight.invalid` 가짜 이메일 (Supabase Confirm email은 꺼 둬야 함, 비번 분실 시 운영자가 SQL로 재설정 — `docs/supabase-setup.md`) → 메인 탭 [비행 시작 | 기록 순위 | 비행기 디자인(8단계 자리) | 구절 관리(운영자만, 7단계 자리)]
 - 프로필은 가입 트리거가 생성 (닉네임: 이메일 가입 입력값 / 카카오 이름 / 게스트-xxxx). 닉네임은 메뉴에서 변경. 게스트 로그아웃 시 경고
 - runs는 클라이언트가 직접 insert 못 함 → Edge Function `submit-run`이 검증(목표×`records.minTimeRatio` 미만 거부, 실제 시간−보너스 계산 확인) 후 service role로 저장. 함수 설정은 `npm run sync:functions`(prebuild 자동)가 `supabase/functions/submit-run/config.json`으로 복사
 - 순위 = `leaderboard(route, program)` 함수 (게스트 제외, 사용자당 최고 1개, 상위 50 + 내 줄)

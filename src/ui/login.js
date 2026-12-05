@@ -1,5 +1,5 @@
-// 로그인 화면 (명세 7장): 카카오 / 이메일 로그인·가입 / 게스트
-import { signInGuest, signInEmail, signUpEmail, signInKakao } from '../supabase/account.js';
+// 로그인 화면 (명세 7장): [로그인(아이디) | 회원가입(아이디) | 이메일·카카오] + 게스트
+import { signInGuest, signInEmail, signUpEmail, signInKakao, signInId, signUpId } from '../supabase/account.js';
 
 export function createLogin() {
   const $ = id => document.getElementById(id);
@@ -14,6 +14,24 @@ export function createLogin() {
     try { await fn(); } catch (e) { say(e.message, 'bad'); }
     finally { busy(false); }
   }
+
+  // 세 섹션 전환
+  for (const t of document.querySelectorAll('#loginTabs [data-sec]')) {
+    t.onclick = () => {
+      document.querySelectorAll('#loginTabs [data-sec]').forEach(b => b.classList.toggle('active', b === t));
+      document.querySelectorAll('.loginSec').forEach(sec => { sec.style.display = sec.dataset.sec === t.dataset.sec ? '' : 'none'; });
+      say('');
+    };
+  }
+  $('idLoginForm').onsubmit = e => {
+    e.preventDefault();
+    run(() => signInId($('idLoginId').value, $('idLoginPw').value));
+  };
+  $('signupForm').onsubmit = e => {
+    e.preventDefault();
+    if ($('signupPw').value !== $('signupPw2').value) { say('비밀번호 확인이 달라요', 'bad'); return; }
+    run(() => signUpId($('signupId').value, $('signupPw').value, $('signupNick').value.trim()));
+  };
 
   for (const t of document.querySelectorAll('#emailTabs [data-m]')) {
     t.onclick = () => {

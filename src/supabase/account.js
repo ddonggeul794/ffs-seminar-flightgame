@@ -40,6 +40,33 @@ export async function signInGuest() {
   if (error) throw new Error(koError(error));
 }
 
+// ---- 아이디 로그인 (2026-12-05 사용자 요청) ----
+// Supabase 로그인은 이메일이 필요해서, 아이디를 안에서만 쓰는 가짜 이메일 "아이디@ID_DOMAIN"으로 바꿔 씀.
+// 메일은 실제로 보내지 않음 (Supabase의 Confirm email이 꺼져 있어야 함). .invalid는 실제로 존재할 수 없는 예약 도메인
+const ID_DOMAIN = 'id.ffs-flight.invalid';
+export const ID_RULE = /^[a-z0-9_]{3,20}$/;
+const idToEmail = id => `${id}@${ID_DOMAIN}`;
+const normId = id => String(id ?? '').trim().toLowerCase();
+
+export async function signInId(id, password) {
+  id = normId(id);
+  if (!ID_RULE.test(id)) throw new Error('아이디는 영문 소문자·숫자·_ 3~20자예요');
+  const { error } = await supabase.auth.signInWithPassword({ email: idToEmail(id), password });
+  if (error) throw new Error(/Invalid login credentials/i.test(error.message) ? '아이디 또는 비밀번호가 틀렸어요' : koError(error));
+}
+
+export async function signUpId(id, password, nickname) {
+  id = normId(id);
+  if (!ID_RULE.test(id)) throw new Error('아이디는 영문 소문자·숫자·_ 3~20자예요');
+  const { data, error } = await supabase.auth.signUp({
+    email: idToEmail(id), password,
+    options: { data: { nickname, login_id: id } },
+  });
+  if (error) throw new Error(/already registered|already been registered|already exists/i.test(error.message) ? '이미 있는 아이디예요. 다른 아이디를 써 주세요' : koError(error));
+  // Confirm email이 켜져 있으면 세션이 안 옴 (가짜 주소라 확인 메일을 받을 수 없음)
+  if (!data.session) throw new Error('가입 확인 메일 설정이 켜져 있어서 아이디 가입을 끝낼 수 없어요 (운영자: Supabase에서 Confirm email 끄기)');
+}
+
 export async function signInEmail(email, password) {
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw new Error(koError(error));

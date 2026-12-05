@@ -20,22 +20,46 @@
 <!-- 폰 연결이 끊겼을 때 화면 구석에 뜨는 재접속 QR -->
 <div id="phoneBox"><img alt=""><div>폰으로 찍어서 다시 접속</div><div class="code"></div></div>
 
-<!-- 로그인 (명세 7장): 게스트 / 카카오 / 이메일 -->
+<!-- 로그인 (명세 7장, 2026-12-05 변경): [로그인(아이디) | 회원가입(아이디) | 이메일·카카오] + 게스트 -->
 <div id="login" class="hidden">
   <div class="panel center">
     <h1>✈ 진영님! 10분 남았어요!</h1>
-    <p class="dim">카카오·이메일로 로그인하면 기록이 순위에 올라가요. 게스트 기록은 내 기록에만 남아요.</p>
-    <button id="kakaoBtn" class="btn wide kakao">카카오로 로그인</button>
-    <div class="tabs" id="emailTabs">
-      <button data-m="in" class="active">이메일 로그인</button>
-      <button data-m="up">이메일로 가입</button>
+    <p class="dim">로그인하면 기록이 순위에 올라가요. 게스트 기록은 내 기록에만 남아요.</p>
+    <div class="tabs" id="loginTabs">
+      <button data-sec="login" class="active">로그인</button>
+      <button data-sec="signup">회원가입</button>
+      <button data-sec="email">이메일·카카오</button>
     </div>
-    <form id="emailForm">
-      <input id="emailInput" type="email" placeholder="이메일" required autocomplete="email">
-      <input id="pwInput" type="password" placeholder="비밀번호 (6자 이상)" required minlength="6" autocomplete="current-password">
-      <input id="nickInput" placeholder="닉네임 (순위에 표시, 20자까지)" maxlength="20" style="display:none">
-      <button id="emailBtn" class="btn wide go" type="submit">로그인</button>
+
+    <form id="idLoginForm" class="loginSec" data-sec="login">
+      <input id="idLoginId" placeholder="아이디" required autocomplete="username" autocapitalize="none" spellcheck="false">
+      <input id="idLoginPw" type="password" placeholder="비밀번호" required autocomplete="current-password">
+      <button class="btn wide go" type="submit">로그인</button>
     </form>
+
+    <form id="signupForm" class="loginSec" data-sec="signup" style="display:none">
+      <input id="signupId" placeholder="아이디 (영문 소문자·숫자·_ 3~20자)" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20">
+      <input id="signupPw" type="password" placeholder="비밀번호 (6자 이상)" required minlength="6" autocomplete="new-password">
+      <input id="signupPw2" type="password" placeholder="비밀번호 확인" required minlength="6" autocomplete="new-password">
+      <input id="signupNick" placeholder="닉네임 (순위에 표시, 20자까지)" required maxlength="20">
+      <button class="btn wide go" type="submit">가입하기</button>
+      <div class="note">비밀번호를 잊으면 스스로 찾을 수 없어요. 운영자에게 말해 주세요.</div>
+    </form>
+
+    <div class="loginSec" data-sec="email" style="display:none">
+      <button id="kakaoBtn" class="btn wide kakao" type="button">카카오로 로그인</button>
+      <div class="tabs small" id="emailTabs">
+        <button data-m="in" class="active" type="button">이메일 로그인</button>
+        <button data-m="up" type="button">이메일로 가입</button>
+      </div>
+      <form id="emailForm">
+        <input id="emailInput" type="email" placeholder="이메일" required autocomplete="email">
+        <input id="pwInput" type="password" placeholder="비밀번호 (6자 이상)" required minlength="6" autocomplete="current-password">
+        <input id="nickInput" placeholder="닉네임 (순위에 표시, 20자까지)" maxlength="20" style="display:none">
+        <button id="emailBtn" class="btn wide go" type="submit">로그인</button>
+      </form>
+    </div>
+
     <button id="guestBtn" class="btn wide secondary">게스트로 시작</button>
     <div id="loginMsg" class="status"></div>
   </div>

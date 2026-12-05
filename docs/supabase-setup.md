@@ -14,7 +14,7 @@
 ## 3. 로그인 설정 (Authentication)
 - **Sign In / Providers**
   - **Allow anonymous sign-ins** 켜기 (게스트 로그인)
-  - **Email**: 켜져 있음. 가입 확인 메일이 귀찮으면 **Confirm email** 끄기 (끄면 가입 즉시 로그인)
+  - **Email**: 켜져 있음. **Confirm email은 반드시 끄기** — 아이디 로그인은 가짜 주소(`아이디@id.ffs-flight.invalid`)를 써서 확인 메일을 받을 수 없음
 - **URL Configuration**
   - Site URL: `https://ddonggeul794.github.io/ffs-seminar-flightgame/`
   - Redirect URLs에 추가: `https://ddonggeul794.github.io/ffs-seminar-flightgame/**`, `http://localhost:5173/**`
@@ -46,6 +46,13 @@ npx supabase functions deploy submit-run --project-ref <ref>
 
 ## 7. 운영자 지정
 본인이 한 번 로그인한 뒤 Supabase **Table Editor → profiles**에서 내 줄의 `role`을 `admin`으로 바꾼다. 메인 화면에 "구절 관리" 탭이 보이면 성공.
+
+## 아이디 계정 비밀번호를 잊었을 때
+SQL Editor에서 (아이디와 새 비밀번호를 바꿔서):
+```sql
+update auth.users set encrypted_password = crypt('새비밀번호', gen_salt('bf'))
+where email = '아이디@id.ffs-flight.invalid';
+```
 
 ## 확인할 것 (6단계 완료 기준)
 - 이메일·카카오로 로그인한 계정의 착륙 기록이 **기록 순위** 탭의 해당 경로×프로그램에 뜬다
