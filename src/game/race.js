@@ -118,6 +118,17 @@ export function createRace({ view, hud, sfx }) {
       hud.draw(r, standings(now), now);
     },
 
+    /** 폰에서 "나가기": 아직 날고 있으면 그 자리에서 멈추고 게임 오버(나감). 이미 도착했으면 기록은 그대로 */
+    playerLeft(slotNo, now = performance.now()) {
+      const p = r?.players.find(x => x.slot === slotNo);
+      if (!p || p.left) return;
+      p.left = true;
+      if (!['ready', 'flying', 'rollout'].includes(p.run.phase)) return;
+      Object.assign(p.run, { phase: 'gameover', reason: '레이스에서 나갔어요', endAt: now, crashPos: { ...p.flight.pos } });
+      p.flight.frozen = true;
+      p.flight.speed = 0;
+    },
+
     /** 레이스 그만 (로비로). 화면을 싱글로 되돌림 */
     stop() {
       if (!r) return;

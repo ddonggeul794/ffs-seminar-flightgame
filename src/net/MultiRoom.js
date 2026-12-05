@@ -45,6 +45,7 @@ export class MultiRoom {
     this.locked = false;       // 레이스가 시작되면 true → 새 폰은 받지 않음 ("다음 판에 참가")
     this.slots = Array.from({ length: M.maxPlayers }, (_, i) => blankSlot(i + 1));
     this.onChange = () => {};  // 자리·연결 상태가 바뀌면 (PC 로비 화면 갱신)
+    this.onLeaveRace = slotNo => {};   // 레이스 중 폰이 "나가기"를 누름 (race.js가 그 사람을 나감 처리)
     this._timer = 0;
   }
 
@@ -131,7 +132,8 @@ export class MultiRoom {
         break;
       case 'leave':
         sendTo(conn, { t: 'left' });
-        this._free(s);
+        if (this.locked) this.onLeaveRace(s.slot);   // 레이스 중: 그 사람만 끝, 자리는 비움 (끝나고 로비에서 당겨짐)
+        this._free(s, false);
         break;
       default:
         s.input.handleMessage(msg);   // input·answer·restart·zero

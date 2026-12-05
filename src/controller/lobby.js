@@ -133,11 +133,12 @@ export function createPhoneLobby({ code, prepareDevice, connect, disconnect, sen
     st.ready = !st.ready;
     sendState();
   };
-  $('lbLeaveBtn').onclick = () => {
+  function leaveRoom() {
     // 메시지가 빠질 수 있어서 몇 번 보내고 끊음
     for (const ms of [0, 150, 300]) setTimeout(() => send({ t: 'leave' }), ms);
     setTimeout(() => backToJoin('방에서 나왔어요. 다시 참가할 수 있어요'), 400);
-  };
+  }
+  $('lbLeaveBtn').onclick = leaveRoom;
 
   function sendJoin() {
     const id = st.identity;
@@ -175,6 +176,8 @@ export function createPhoneLobby({ code, prepareDevice, connect, disconnect, sen
   return {
     get joined() { return st.joined; },
     get welcomed() { return !!st.welcome; },
+    /** 레이스 도중 나가기 버튼 (main.js) */
+    leaveRoom,
 
     /** 연결이 열린 순간: hello 대신 join */
     onOpen() { st.welcome = null; sendJoin(); },

@@ -751,6 +751,7 @@ const lobby = createLobby({
 
 // 멀티 레이스 (M2): 로비 [출발 ▶] → 화면 분할 비행 → [로비로]
 const race = createRace({ view, sfx, hud: createSplitHud({ root: $('splitHud'), fmtTime, onLobby: endRace }) });
+room.onLeaveRace = slot => race.playerLeft(slot);
 function startRace({ program, destId }) {
   const seats = room.players;
   if (seats.length < gameplay.multi.minPlayers) return;

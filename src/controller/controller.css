@@ -31,6 +31,10 @@ button { font: inherit; color: inherit; touch-action: none; }
 #side button.pressed { background: #3a6fd8; }
 #restartBtn { border-color: #ff6b6b !important; }
 body.multi #restartBtn { display: none; }
+/* 같이 하기: 레이스 도중 나가기 (작게, 두 번 눌러야) */
+#leaveBtn { display: none; }
+body.multi #side #leaveBtn { display: block; flex: none; padding: 8px 4px; font-size: 13px; font-weight: normal; border-color: #6b7a90; border-radius: 12px; }
+body.multi #side #leaveBtn.confirm { border-color: #ff6b6b; background: #9b1c27; font-weight: bold; animation: blink .6s infinite alternate; }
 #restartBtn.pressed { background: #9b1c27 !important; }
 #wakeText { font-size: 11px; text-align: center; opacity: .7; }
 

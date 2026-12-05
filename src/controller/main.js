@@ -189,6 +189,19 @@ function tapButton(el, onPress) {
   el.addEventListener('pointercancel', up);
 }
 tapButton($('zeroBtn'), () => { tilt.zero(); state.roll = state.pitch = 0; send({ t: 'zero' }); navigator.vibrate?.(40); });
+// 같이 하기 나가기: 실수로 누르지 않게 3초 안에 한 번 더 눌러야. PC에서는 그 사람만 "나감"(게임 오버)으로 처리되고 레이스는 계속
+let leaveArmedUntil = 0;
+tapButton($('leaveBtn'), () => {
+  if (!lobby) return;
+  if (performance.now() < leaveArmedUntil) { leaveArmedUntil = 0; lobby.leaveRoom(); navigator.vibrate?.(80); }
+  else { leaveArmedUntil = performance.now() + 3000; navigator.vibrate?.(30); }
+});
+setInterval(() => {
+  const armed = performance.now() < leaveArmedUntil;
+  $('leaveBtn').classList.toggle('confirm', armed);
+  const t = armed ? '한 번 더<br>누르면 나가기' : '나가기';
+  if ($('leaveBtn').innerHTML !== t) $('leaveBtn').innerHTML = t;
+}, 150);
 // 다시 시작: 비행 중(기록이 흐르는 중)엔 확인 창을 띄우고 한 번 더 눌러야 보냄. 확인 창 바깥 아무 곳 = 취소
 const IN_FLIGHT = ['flying', 'quiz', 'countdown'];
 tapButton($('restartBtn'), () => {
