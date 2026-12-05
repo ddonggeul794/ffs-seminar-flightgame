@@ -2,14 +2,14 @@
   "_설명": "출발지(서울)와 목적지 9곳. 좌표는 서울=원점, 북=-Z, 동=+X [m]. 위치는 bearingDeg(나침반 방향, 북=0 시계방향) + distanceM(서울에서 거리)로 계산 (x/z를 직접 적어도 됨). targetTimeSec는 밸런스용 목표 시간이라 바꿔도 지도는 그대로. runwayHeading도 나침반 방향 [°]. 길이·폭 [m]",
   "origin": {"id": "seoul", "name": "서울", "region": "국내", "x": 0, "z": 0, "runwayHeading": 0, "runwayLength": 600, "runwayWidth": 30},
   "destinations": [
-    {"id": "incheon", "name": "인천", "region": "국내", "bearingDeg": 270, "distanceM": 3300, "targetTimeSec": 110, "runwayHeading": 285, "runwayLength": 700, "runwayWidth": 40},
-    {"id": "daejeon", "name": "대전", "region": "국내", "bearingDeg": 180, "distanceM": 6600, "targetTimeSec": 145, "runwayHeading": 170, "runwayLength": 700, "runwayWidth": 40},
-    {"id": "gwangju", "name": "광주", "region": "국내", "bearingDeg": 202.5, "distanceM": 9900, "targetTimeSec": 220, "runwayHeading": 220, "runwayLength": 700, "runwayWidth": 40},
-    {"id": "busan", "name": "부산", "region": "국내", "bearingDeg": 135, "distanceM": 11550, "targetTimeSec": 265, "runwayHeading": 150, "runwayLength": 700, "runwayWidth": 40},
-    {"id": "jeju", "name": "제주", "region": "국내", "bearingDeg": 190, "distanceM": 13200, "targetTimeSec": 250, "runwayHeading": 200, "runwayLength": 700, "runwayWidth": 40},
-    {"id": "tokyo", "name": "도쿄", "region": "일본", "bearingDeg": 90, "distanceM": 29700, "targetTimeSec": 535, "runwayHeading": 80, "runwayLength": 800, "runwayWidth": 45},
-    {"id": "vancouver", "name": "밴쿠버", "region": "북미", "bearingDeg": 67.5, "distanceM": 42900, "targetTimeSec": 810, "runwayHeading": 80, "runwayLength": 800, "runwayWidth": 45},
-    {"id": "la", "name": "LA", "region": "북미", "bearingDeg": 82, "distanceM": 46200, "targetTimeSec": 860, "runwayHeading": 70, "runwayLength": 800, "runwayWidth": 45},
-    {"id": "dallas", "name": "댈러스", "region": "북미", "bearingDeg": 112.5, "distanceM": 49500, "targetTimeSec": 985, "runwayHeading": 130, "runwayLength": 800, "runwayWidth": 45}
+    {"id": "incheon", "name": "인천", "region": "국내", "bearingDeg": 270, "distanceM": 3300, "targetTimeSec": 100, "runwayHeading": 285, "runwayLength": 700, "runwayWidth": 40},
+    {"id": "daejeon", "name": "대전", "region": "국내", "bearingDeg": 180, "distanceM": 6600, "targetTimeSec": 130, "runwayHeading": 170, "runwayLength": 700, "runwayWidth": 40},
+    {"id": "gwangju", "name": "광주", "region": "국내", "bearingDeg": 202.5, "distanceM": 9900, "targetTimeSec": 175, "runwayHeading": 220, "runwayLength": 700, "runwayWidth": 40},
+    {"id": "busan", "name": "부산", "region": "국내", "bearingDeg": 135, "distanceM": 11550, "targetTimeSec": 195, "runwayHeading": 150, "runwayLength": 700, "runwayWidth": 40},
+    {"id": "jeju", "name": "제주", "region": "국내", "bearingDeg": 190, "distanceM": 13200, "targetTimeSec": 205, "runwayHeading": 200, "runwayLength": 700, "runwayWidth": 40},
+    {"id": "tokyo", "name": "도쿄", "region": "일본", "bearingDeg": 90, "distanceM": 29700, "targetTimeSec": 395, "runwayHeading": 80, "runwayLength": 800, "runwayWidth": 45},
+    {"id": "vancouver", "name": "밴쿠버", "region": "북미", "bearingDeg": 67.5, "distanceM": 42900, "targetTimeSec": 560, "runwayHeading": 80, "runwayLength": 800, "runwayWidth": 45},
+    {"id": "la", "name": "LA", "region": "북미", "bearingDeg": 82, "distanceM": 46200, "targetTimeSec": 600, "runwayHeading": 70, "runwayLength": 800, "runwayWidth": 45},
+    {"id": "dallas", "name": "댈러스", "region": "북미", "bearingDeg": 112.5, "distanceM": 49500, "targetTimeSec": 660, "runwayHeading": 130, "runwayLength": 800, "runwayWidth": 45}
   ]
 }

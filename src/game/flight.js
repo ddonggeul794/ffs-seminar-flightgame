@@ -32,14 +32,11 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /**
  * 고도별 최고 속도 [m/s]: 낮게 날수록 빠름 (위험한 저공비행 = 더 빠른 기록)
- * altM = 지면 위 높이 [m]. fullSpeedBelowM 이하 → maxSpeedMps 그대로
- * 그 위로는 직선으로 줄어 맵에서 가장 높은 건물 높이(city.highMaxM)에서 speedAtTallestBuildingMps가 되고,
- * 더 높이 가도 같은 기울기로 계속 줄어듦. 단 실속하지 않게 minAirSpeedMps 아래로는 안 내려감
+ * altM = 지면 위 높이 [m]. fullSpeedBelowM 이하 → maxSpeedMps 그대로,
+ * 그 위로는 1 m마다 speedDropMpsPerM씩 직선으로 줄어듦. 실속하지 않게 minAirSpeedMps 아래로는 안 내려감
  */
-const TALLEST_M = gameplay.city.highMaxM;
-const SPEED_DROP_PER_M = (F.maxSpeedMps - F.speedAtTallestBuildingMps) / (TALLEST_M - F.fullSpeedBelowM);   // [m/s per m]
 export function maxSpeedAt(altM) {
-  const v = F.maxSpeedMps - SPEED_DROP_PER_M * Math.max(0, altM - F.fullSpeedBelowM);
+  const v = F.maxSpeedMps - F.speedDropMpsPerM * Math.max(0, altM - F.fullSpeedBelowM);
   return Math.max(F.minAirSpeedMps, v);
 }
 // 목표값을 일정 빠르기 rate [1/s]로 따라감

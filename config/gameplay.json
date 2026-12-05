@@ -7,9 +7,9 @@
     "pitchResponsePerS": 3,
     "turnRateDegPerS": 55,
     "maxSpeedMps": 105,
-    "_고도별최고속도": "고도 fullSpeedBelowM 이하 = maxSpeedMps 그대로. 그 위로 직선으로 줄어 맵에서 가장 높은 건물(city.highMaxM) 높이에서 speedAtTallestBuildingMps(250 km/h), 더 높이 가도 같은 기울기로 계속 줄어듦. 바닥값 minAirSpeedMps (실속 방지)",
-    "fullSpeedBelowM": 60,
-    "speedAtTallestBuildingMps": 69.4,
+    "_고도별최고속도": "고도 fullSpeedBelowM 이하 = maxSpeedMps 그대로. 그 위로는 1 m 올라갈 때마다 speedDropMpsPerM씩 직선으로 줄어듦. 바닥값 minAirSpeedMps (실속 방지)",
+    "fullSpeedBelowM": 110,
+    "speedDropMpsPerM": 0.2,
     "minAirSpeedMps": 30,
     "accelerationPerS": 0.8,
     "takeoffSpeedMps": 22,
@@ -130,26 +130,29 @@
     "landingHintM": 2500
   },
   "rings": {
-    "_설명": "고리 (명세 5.8). 청크마다 chancePerChunk 확률로 1개, 고도는 minAltM~maxAltM 고르게 (고도별 차이 없음). 방향은 목적지를 바라봄. 공항 반경 airportClearM 안·활주로 보호 구역·장애물 근처에는 두지 않음",
-    "chancePerChunk": 0.14,
+    "_설명": "고리 (명세 5.8). 청크마다 chancePerChunk 확률로 1개. 고도 = minAltM + (maxAltM-minAltM) × u^altitudeSkew (u는 0~1 균등) → skew가 클수록 아래쪽에 많음. 방향은 목적지를 바라봄. 공항 반경 airportClearM 안·활주로 보호 구역·장애물 근처에는 두지 않음",
+    "chancePerChunk": 0.21,
     "radiusM": 16,
     "tubeM": 1.3,
     "minAltM": 30,
     "maxAltM": 300,
+    "altitudeSkew": 2,
     "airportClearM": 700,
     "obstacleMarginM": 15
   },
   "quiz": {
-    "_설명": "퀴즈 진행 (명세 5.9). 결과 표시 후 countdownS초 카운트다운하고 재개. 구절이 minVerses개 미만인 프로그램은 고를 수 없음",
-    "resultShowMs": 1500,
+    "_설명": "퀴즈 진행 (명세 5.9). 답하면 resultShowMs 동안 결과 + \"부스터!\" 효과, 그다음 countdownS초 카운트다운하고 재개. 정답 1개마다 기록에서 correctTimeBonusS초를 뺌 (오답은 더하지 않음). 구절이 minVerses개 미만인 프로그램은 고를 수 없음",
+    "resultShowMs": 500,
+    "correctTimeBonusS": 5,
     "countdownS": 3,
     "minVerses": 4,
     "resendMs": 500
   },
   "booster": {
-    "_설명": "부스터/역부스터 (명세 5.10). 정답 = boostDurationS초 동안 최고 속도 × boostSpeedMul. 오답 = slowDurationS초 동안 최고 속도 × slowSpeedMul + 조종 반응 × slowControlMul. 시간은 비행 중(퀴즈 아닐 때)만 줄어듦. 원칙: 부스터로 아끼는 시간(≈ 지속×(배율-1)/배율) > 퀴즈 평균 소요 시간",
+    "_설명": "부스터/역부스터 (명세 5.10). 정답 = 부스터 1단계 추가(최대 boostMaxStacks), 지속 시간은 boostDurationS로 다시 채움 → 최고 속도 × (1 + boostBonusPerStack × 단계). 시간 안에 또 맞히면 효과가 쌓임. 오답 = 부스터가 사라지고 slowDurationS초 동안 최고 속도 × slowSpeedMul + 조종 반응 × slowControlMul. 시간은 비행 중(퀴즈 아닐 때)만 줄어듦",
     "boostDurationS": 40,
-    "boostSpeedMul": 1.4,
+    "boostBonusPerStack": 0.8,
+    "boostMaxStacks": 3,
     "slowDurationS": 10,
     "slowSpeedMul": 0.65,
     "slowControlMul": 0.45

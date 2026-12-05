@@ -115,3 +115,10 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 #effectBadge.slow { display: block; background: rgba(192,57,43,.85); }
 #setup, #result { z-index: 10; }   /* 퀴즈 중 메뉴를 열어도 메뉴가 위로 */
 .tabs button:disabled { opacity: .4; cursor: not-allowed; }
+/* 답한 직후 0.5초 "부스터!" 효과 */
+#quizFlash { position: fixed; top: 40%; width: 100%; text-align: center; font-size: 72px; font-weight: bold;
+             pointer-events: none; opacity: 0; z-index: 5; text-shadow: 0 4px 18px rgba(0,0,0,.6); }
+#quizFlash.boost { color: #ffd23f; animation: quizFlash .55s ease-out forwards; }
+#quizFlash.slow { color: #ff8d84; animation: quizFlash .55s ease-out forwards; }
+@keyframes quizFlash { 0% { opacity: 0; transform: scale(.5); } 30% { opacity: 1; transform: scale(1.15); }
+                       100% { opacity: 1; transform: scale(1); } }

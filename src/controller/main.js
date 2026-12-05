@@ -19,6 +19,8 @@ const state = {
   connError: '',
   resetId: 0,                  // PC가 보낸 스로틀 0 요청 번호 (input에 rid로 돌려줌)
   quiz: null,                  // 지금 문제 { quizId, type, title, prompt, choices }
+  nextQuiz: null,              // PC가 미리 보내 둔 다음 문제 (고리를 지나면 state의 quizId로 바로 꺼내 씀)
+  confirmRestart: false,       // 다시 시작 확인 창이 떠 있나
   picked: null,                // 내가 고른 번호 (PC 결과가 올 때까지 다시 보냄)
   quizResult: null,            // { quizId, correct, effect, answer }
   countdown: 0,                // 재개 카운트다운 숫자
@@ -85,15 +87,18 @@ function onMessage(msg) {
       if (Array.isArray(msg.pattern)) navigator.vibrate?.(msg.pattern);
       break;
     case 'state':
+      if (msg.phase !== state.phase) state.confirmRestart = false;   // 단계가 바뀌면 확인 창은 닫음
       state.phase = msg.phase;
+      // 미리 받아 둔 문제면 바로 띄움 (문제 본문 메시지를 기다리지 않음)
+      if (msg.phase === 'quiz' && msg.quizId && state.quiz?.quizId !== msg.quizId && state.nextQuiz?.quizId === msg.quizId) {
+        showQuiz(state.nextQuiz);
+      }
+      break;
+    case 'quizNext':
+      if (Array.isArray(msg.choices)) state.nextQuiz = msg;
       break;
     case 'quiz':   // 같은 문제가 여러 번 올 수 있음 (PC가 다시 보냄) → 새 quizId일 때만 화면을 새로 그림
-      if (state.quiz?.quizId !== msg.quizId && Array.isArray(msg.choices)) {
-        state.quiz = msg;
-        state.picked = null;
-        state.quizResult = null;
-        renderQuiz();
-      }
+      if (state.quiz?.quizId !== msg.quizId && Array.isArray(msg.choices)) showQuiz(msg);
       break;
     case 'quizResult':
       if (state.quiz?.quizId === msg.quizId && !state.quizResult) {
@@ -162,7 +167,20 @@ function tapButton(el, onPress) {
   el.addEventListener('pointercancel', up);
 }
 tapButton($('zeroBtn'), () => { tilt.zero(); state.roll = state.pitch = 0; send({ t: 'zero' }); navigator.vibrate?.(40); });
-tapButton($('restartBtn'), () => { send({ t: 'restart' }); navigator.vibrate?.(40); });
+// 다시 시작: 비행 중(기록이 흐르는 중)엔 확인 창을 띄우고 한 번 더 눌러야 보냄. 확인 창 바깥 아무 곳 = 취소
+const IN_FLIGHT = ['flying', 'quiz', 'countdown'];
+tapButton($('restartBtn'), () => {
+  const connected = !!(conn && conn.open);
+  if (state.confirmRestart || !connected || !IN_FLIGHT.includes(state.phase)) {
+    state.confirmRestart = false;
+    send({ t: 'restart' });
+    navigator.vibrate?.(80);
+  } else {
+    state.confirmRestart = true;
+    navigator.vibrate?.(30);
+  }
+});
+$('restartConfirm').addEventListener('pointerdown', e => { e.preventDefault(); state.confirmRestart = false; });
 
 addEventListener('contextmenu', e => e.preventDefault());   // 롱프레스 메뉴 방지
 
@@ -188,6 +206,14 @@ function sendAnswer() {
 // 답이 빠졌을 수 있으니 결과가 올 때까지 다시 보냄
 setInterval(() => { if (state.picked != null && !state.quizResult && state.phase === 'quiz') sendAnswer(); }, 400);
 
+function showQuiz(q) {
+  state.quiz = q;
+  state.picked = null;
+  state.quizResult = null;
+  state.confirmRestart = false;
+  renderQuiz();
+}
+
 function renderQuiz() {
   const q = state.quiz;
   $('quizScreen').dataset.type = q.type;
@@ -211,7 +237,9 @@ function renderQuizResult() {
     b.classList.toggle('wrong', i === state.picked && !r.correct);
   });
   $('qResult').className = r.correct ? 'ok' : 'bad';
-  $('qResult').textContent = r.correct ? '⭕ 정답! 🚀 부스터' : '❌ 오답 🐢 역부스터 (속도 감소 + 조종 둔화)';
+  $('qResult').textContent = r.correct
+    ? `⭕ 정답! 🚀 부스터 ${r.stacks ?? 1}단계 (최고 속도 ×${r.mul ?? ''})${r.bonusS ? ` · 기록 −${r.bonusS}초` : ''}`
+    : '❌ 오답 🐢 역부스터 (부스터 사라짐 · 속도 감소 + 조종 둔화)';
 }
 
 // =====================================================================
@@ -298,6 +326,9 @@ function draw() {
     w = `기울기 센서 값이 안 들어옵니다 [보안 ${window.isSecureContext ? 'O' : 'X'} · 방향 ${d.orientation} · 동작 ${d.motion} · 각도 ${screenAngle()}°]`;
   }
   $('warn').textContent = w;
+
+  $('restartConfirm').classList.toggle('show', state.confirmRestart);
+  $('restartBtn').classList.toggle('confirm', state.confirmRestart);
 
   // 퀴즈 화면은 PC가 퀴즈 단계일 때만. 카운트다운 중엔 조종기 위에 숫자 (손이 슬라이더를 만질 수 있게)
   $('quizScreen').classList.toggle('show', connected && state.phase === 'quiz' && !!state.quiz);

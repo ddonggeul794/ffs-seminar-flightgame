@@ -1,4 +1,4 @@
-// 고리 (명세 5.8): 청크와 같은 시드로 결정적 배치. 위치·고도는 경로와 무관하게 고정, 방향만 목적지를 바라봄
+// 고리 (명세 5.8): 청크와 같은 시드로 결정적 배치. 위치·고도는 경로와 무관하게 고정(낮은 고도에 더 많이), 방향만 목적지를 바라봄
 // 고리 { id, x, y, z, bearing, nx, nz }  — y = 고리 중심 높이 [m] (지면 0), (nx, nz) = 고리 면의 법선(목적지 쪽)
 // 통과 판정은 고리 면을 지나간 순간 그 점이 고리 안쪽(반지름 이내)인지로 본다. 고리 자체와 부딪혀도 충돌은 아님
 import { hashSeed, makeRng } from './rng.js';
@@ -37,7 +37,7 @@ function generate(cx, cz) {
   const rand = makeRng(hashSeed(W.seed, 'ring', cx, cz));
   if (rand() >= RG.chancePerChunk) return [];
   const x = (cx + rand()) * S, z = (cz + rand()) * S;
-  const y = RG.minAltM + rand() * (RG.maxAltM - RG.minAltM);
+  const y = RG.minAltM + Math.pow(rand(), RG.altitudeSkew) * (RG.maxAltM - RG.minAltM);   // 아래쪽에 더 많이
   const R = RG.radiusM;
 
   // 이착륙 방해 금지: 공항 근처·활주로 보호 구역(진입로 포함)에는 두지 않음

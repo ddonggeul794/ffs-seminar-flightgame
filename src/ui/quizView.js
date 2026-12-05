@@ -4,7 +4,7 @@ const TYPE_LABEL = { A: '장절 맞히기', B: '빈칸 채우기', C: '구절 �
 
 export function createQuizView({ onChoice }) {
   const $ = id => document.getElementById(id);
-  const root = $('quiz'), choicesEl = $('quizChoices'), foot = $('quizFoot'), countdown = $('countdown');
+  const root = $('quiz'), choicesEl = $('quizChoices'), foot = $('quizFoot'), countdown = $('countdown'), flash = $('quizFlash');
   const buttons = [0, 1, 2, 3].map(i => {
     const b = document.createElement('button');
     b.onclick = () => { b.blur(); onChoice(i); };
@@ -32,8 +32,13 @@ export function createQuizView({ onChoice }) {
         : '숫자 키 1~4 또는 클릭으로 답하세요 · 타이머는 계속 흐르고 있어요';
       countdown.textContent = '';
     },
-    /** choice = 고른 번호, effectText = 보상 설명 */
-    showResult(q, choice, correct, effectText) {
+    /** choice = 고른 번호, effectText = 보상 설명, flashText = 화면 가운데 크게 띄울 효과 문구 */
+    showResult(q, choice, correct, effectText, flashText) {
+      // "부스터!" 효과: 짧게 커졌다 사라지는 큰 글자 (애니메이션을 처음부터 다시 틀려고 reflow)
+      flash.textContent = flashText;
+      flash.className = '';
+      void flash.offsetWidth;
+      flash.className = correct ? 'boost' : 'slow';
       buttons.forEach((b, i) => {
         b.disabled = true;
         b.className = i === q.answer ? 'right' : i === choice ? 'wrong' : 'dim';
@@ -43,10 +48,12 @@ export function createQuizView({ onChoice }) {
     },
     showCountdown(n) {
       root.classList.add('hidden');
+      flash.className = '';
       countdown.textContent = n > 0 ? String(n) : '';
     },
     hide() {
       root.classList.add('hidden');
+      flash.className = '';
       countdown.textContent = '';
     },
   };

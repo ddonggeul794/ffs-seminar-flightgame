@@ -6,6 +6,10 @@
 //            { t: 'quiz', quizId, type, title, prompt, choices }   명세의 quiz에 title(질문 한 줄) 추가. 답은 안 보냄
 //            { t: 'quizResult', quizId, correct, effect, answer }  answer = 정답 번호 (답을 고른 뒤에만 보냄, 화면 표시용)
 //            { t: 'countdown', n }                3초 카운트다운 숫자 (3, 2, 1)
+//            { t: 'quizNext', quizId, type, title, prompt, choices }  다음 고리에서 나올 문제를 미리 보내 둠 (1초마다 다시)
+//            { t: 'state', phase: 'quiz', quizId }  퀴즈 시작. 폰은 미리 받은 quizNext면 바로 띄움
+//            quizResult에 stacks(부스터 단계)·mul(최고 속도 배율) 추가
+//   폰 → PC  restart는 폰에서 확인 창으로 한 번 더 눌렀을 때만 보냄
 // 데이터 채널이 reliable:false라 메시지가 빠질 수 있음 → quiz·quizResult·countdown·state는 PC가 주기적으로 다시 보내고,
 // 폰은 answer를 quizResult를 받을 때까지 다시 보냄. 같은 quizId는 양쪽 다 한 번만 처리
 import gameplay from '../../config/gameplay.json';
