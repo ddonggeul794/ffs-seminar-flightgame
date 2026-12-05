@@ -246,6 +246,7 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 .lcLabel { font-weight: bold; margin-bottom: 6px; }
 .lcRow .lcLabel { margin: 0; }
 .lcBtns { display: flex; gap: 8px; }
+#lcSetSelect { font: inherit; font-size: 15px; padding: 6px 8px; border: 1px solid #ccd; border-radius: 8px; min-width: 220px; max-width: 60%; }
 .lcBtns button, #lcDests button { border: 2px solid #cfd6e2; background: #f7f8fb; border-radius: 10px; padding: 8px 16px; font-size: 16px; cursor: pointer; }
 .lcBtns button.active, #lcDests button.active { border-color: #1d6fd8; background: #e6f0ff; font-weight: bold; }
 #lcDests { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }

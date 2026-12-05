@@ -10,8 +10,9 @@ const M = gameplay.multi;
 const PREVIEW_W = 240, PREVIEW_H = 140;
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// quizInfo(program) → { ok, text }: 그 프로그램으로 출제할 수 있나 + 회차 안내 (main.js가 구절 목록으로 만듦)
-export function createLobby({ room, qrDataUrl, onBack, onSolo, onStart, programs, destinations, course, fmtTime, quizInfo }) {
+// quiz = { loading(), sets(program) → [{ label, text, title, usable }], defaultSet(program) } (main.js가 구절 목록으로 만듦)
+// course.sets = 프로그램마다 고른 회차 (안 골랐으면 기본 회차)
+export function createLobby({ room, qrDataUrl, onBack, onSolo, onStart, programs, destinations, course, fmtTime, quiz }) {
   const $ = id => document.getElementById(id);
   const el = $('lobby');
   let visible = false, lastQrCode = null;
@@ -32,14 +33,37 @@ export function createLobby({ room, qrDataUrl, onBack, onSolo, onStart, programs
     $('lcDests').appendChild(b);
     return [d.id, b];
   });
+  // 회차 고르기 (싱글 메뉴와 같은 방식): 프로그램마다 기억. 없어졌거나 구절이 모자라게 되면 기본 회차로
+  course.sets ??= {};
+  const sel = $('lcSetSelect');
+  sel.onchange = () => { course.sets[course.program] = sel.value; renderCourse(); };
+  let setKey = '';
+  /** 지금 프로그램의 고른 회차 (고를 수 있는 게 없으면 null) */
+  function currentSet() {
+    const sets = quiz.sets(course.program);
+    let cur = course.sets[course.program];
+    if (!sets.some(s => s.label === cur && s.usable)) cur = course.sets[course.program] = quiz.defaultSet(course.program);
+    return cur ?? null;
+  }
   function renderCourse() {
     // 구절이 모자란 프로그램은 고를 수 없음 (싱글과 같은 기준). 고른 게 안 되면 되는 것으로
-    const ok = id => quizInfo(id).ok;
+    const ok = id => quiz.sets(id).some(s => s.usable);
     if (!ok(course.program)) course.program = progBtns.map(([id]) => id).find(ok) ?? course.program;
     for (const [id, b] of progBtns) { b.classList.toggle('active', id === course.program); b.disabled = !ok(id); }
     for (const [id, b] of destBtns) b.classList.toggle('active', id === course.dest);
     room.setCourse({ program: course.program, route: course.dest });
-    const t = quizInfo(course.program).text;
+
+    // 목록이 바뀔 때만 option을 다시 만듦 (열려 있는 목록이 닫히지 않게 — 화면은 0.3초마다 갱신됨)
+    const sets = quiz.sets(course.program), def = quiz.defaultSet(course.program), cur = currentSet();
+    const key = course.program + '|' + def + '|' + sets.map(s => s.label + ':' + s.text).join(',');
+    if (key !== setKey) {
+      setKey = key;
+      sel.innerHTML = sets.map(s => `<option value="${esc(s.label)}"${s.usable ? '' : ' disabled'}>${esc(s.text)}${s.label === def ? ' (기본)' : ''}</option>`).join('')
+        || '<option value="">올린 회차가 없어요</option>';
+    }
+    if (cur && sel.value !== cur) sel.value = cur;
+    sel.disabled = !cur;
+    const t = quiz.loading() ? '구절을 불러오는 중...' : !cur ? '출제할 구절이 모자라요' : '';
     if ($('lcSet').textContent !== t) $('lcSet').textContent = t;
   }
   function setMode(m) {
@@ -166,7 +190,8 @@ export function createLobby({ room, qrDataUrl, onBack, onSolo, onStart, programs
   $('lobbyBackBtn').onclick = () => mode === 'course' ? setMode('slots') : onBack();
   $('lobbyNextBtn').onclick = () => {
     if (mode === 'slots') { if (room.players.length >= M.minPlayers) setMode('course'); return; }
-    if (room.allReady && course.dest && quizInfo(course.program).ok) onStart({ program: course.program, destId: course.dest });
+    const verseSet = currentSet();
+    if (room.allReady && course.dest && verseSet) onStart({ program: course.program, destId: course.dest, verseSet });
   };
   $('lobbySoloBtn').onclick = onSolo;
   setInterval(render, 300);   // 끊김 표시는 시간이 지나면서 바뀌므로 주기적으로도

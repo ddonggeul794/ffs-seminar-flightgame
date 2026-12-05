@@ -748,17 +748,19 @@ addEventListener('keydown', e => {
 // ---------------------------------------------------------------------
 const room = new MultiRoom();
 const multiCourse = { program: choice.program, dest: choice.dest };   // 멀티 코스 (싱글 선택에서 시작, 따로 바뀜)
-// 멀티 구절: 프로그램의 기본 회차 (예배·세미나 = 오늘 이전 가장 최근, 밀크 = 1화). 구절은 로그인 없이 읽힘 (RLS: 출제 켜진 것)
-function multiQuizInfo(program) {
-  const set = defaultVerseSet(program);
-  if (versesLoading()) return { ok: false, text: '구절을 불러오는 중...' };
-  if (!set) return { ok: false, text: `출제할 구절이 ${QZ.minVerses}개 미만이에요` };
-  const title = verseSetTitle(program, set);
-  return { ok: true, text: `퀴즈: ${setName(program, set)}${title ? ' · ' + title : ''}` };
-}
+// 멀티 구절 회차: 로비 코스 화면에서 고름 (기본 = 싱글과 같은 기본 회차). 구절은 로그인 없이 읽힘 (RLS: 출제 켜진 것)
+const multiQuiz = {
+  loading: versesLoading,
+  /** [{ label, text(목록 글자), title, usable }] */
+  sets: program => verseSets(program).map(s => ({
+    label: s.label, title: s.title, usable: s.usable,
+    text: `${setName(program, s.label)}${s.title ? ' · ' + s.title : ''} · ${s.count}구절${s.usable ? '' : ` — ${QZ.minVerses}개 미만`}`,
+  })),
+  defaultSet: defaultVerseSet,
+};
 const lobby = createLobby({
   room, qrDataUrl, onBack: goHome, onSolo: closeLobby, onStart: startRace,
-  programs: PROGRAMS, destinations: destinations.filter(d => isOpen(d.id)), course: multiCourse, fmtTime, quizInfo: multiQuizInfo,
+  programs: PROGRAMS, destinations: destinations.filter(d => isOpen(d.id)), course: multiCourse, fmtTime, quiz: multiQuiz,
 });
 
 // 멀티 레이스: 로비 [출발 ▶] → 화면 분할 비행 → 결과 [한 판 더 → 코스 선택] / [로비로] / [나가기 → 처음 화면]
@@ -770,10 +772,9 @@ const race = createRace({ view, sfx, saveMatch, hud: createSplitHud({
 }) });
 room.onLeaveRace = slot => race.playerLeft(slot);
 room.onRaceMessage = (slot, msg) => race.message(slot, msg);
-function startRace({ program, destId }) {
+function startRace({ program, destId, verseSet }) {
   const seats = room.players;
-  if (seats.length < gameplay.multi.minPlayers) return;
-  const verseSet = defaultVerseSet(program);
+  if (seats.length < gameplay.multi.minPlayers || !verseSet) return;
   lobby.hide();
   quizView.hide();
   room.startRace();
