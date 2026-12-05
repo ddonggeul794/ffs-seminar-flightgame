@@ -1,9 +1,9 @@
 // 기록 순위 탭 (명세 8장, 11장): 경로 선택 + 프로그램 구분. 사용자당 최고 기록 1개, 게스트 제외. 내 기록 전체 내역
 import { destinations, isOpen } from '../game/world.js';
-import { fetchLeaderboard, fetchMyRuns } from '../supabase/records.js';
+import { fetchLeaderboard, fetchMyRuns, deleteRun } from '../supabase/records.js';
+import { account } from '../supabase/account.js';
 import { setName } from '../quiz/verseSets.js';
 import { verseSetTitle } from '../supabase/verses.js';
-import { modelName, colorName } from '../game/planeModels.js';
 
 const PROGRAMS = { worship: '예배', seminar: '세미나', milk: '밀크' };
 
@@ -32,11 +32,6 @@ export function createRanking({ fmtTime }) {
     const t = verseSetTitle(r.program, r.verse_set);
     return setName(r.program, r.verse_set) + (t ? `<br><span class="dim setTitleCell" title="${esc(t)}">${esc(t)}</span>` : '');
   };
-  // 비행기 칸: 색 점 + 기체 이름. 목록에 없는 값(옛 기록·이상한 값)은 "기본"
-  const planeText = r => {
-    const c = colorName(r.plane_color) ? r.plane_color : null;
-    return (c ? `<span class="planeDot" style="background:${c}" title="${colorName(c)}"></span>` : '') + (modelName(r.plane_model) ?? '기본');
-  };
 
   async function refresh() {
     routeSel.value = state.route;
@@ -54,16 +49,29 @@ export function createRanking({ fmtTime }) {
       return;
     }
     if (state.view === 'board') {
-      body.innerHTML = `<table><tr><th>순위</th><th>닉네임</th><th>기록</th><th>퀴즈</th><th>프로그램</th><th>회차</th><th>비행기</th><th>날짜</th></tr>${
+      // 운영자만 줄마다 "삭제" (서버도 RLS로 운영자만 허용). 옛 순위 함수(run_id 없음)면 버튼 안 보임
+      const admin = account.isAdmin && res.rows.some(r => r.run_id);
+      body.innerHTML = `<table><tr><th>순위</th><th>닉네임</th><th>기록</th><th>퀴즈</th><th>프로그램</th><th>회차</th><th>날짜</th>${admin ? '<th></th>' : ''}</tr>${
         res.rows.map(r => `<tr class="${r.is_me ? 'me' : ''}"><td>${r.rank}</td><td>${esc(r.nickname)}${r.is_me ? ' (나)' : ''}</td>
           <td>${fmtTime(r.time_ms)}</td><td>${r.quiz_correct}/${r.quiz_total}</td><td>${PROGRAMS[r.program]}</td><td>${setText(r)}</td>
-          <td>${planeText(r)}</td><td>${date(r.created_at)}</td></tr>`).join('')}</table>`;
+          <td>${date(r.created_at)}</td>${admin ? `<td><button class="link danger" data-del-run="${esc(r.run_id)}" data-who="${esc(r.nickname)}" data-time="${fmtTime(r.time_ms)}">삭제</button></td>` : ''}</tr>`).join('')}</table>`;
     } else {
       body.innerHTML = `<table><tr><th>날짜</th><th>경로</th><th>프로그램</th><th>회차</th><th>기록</th><th>퀴즈</th><th>조작</th></tr>${
         res.rows.map(r => `<tr><td>${date(r.created_at)}</td><td>서울 → ${esc(routeName(r.route))}</td><td>${PROGRAMS[r.program]}</td><td>${setText(r)}</td>
           <td>${fmtTime(r.time_ms)}</td><td>${r.quiz_correct}/${r.quiz_total}</td><td>${r.input_mode === 'phone' ? '📱' : '⌨'}</td></tr>`).join('')}</table>`;
     }
   }
+
+  body.addEventListener('click', async e => {
+    const b = e.target.closest('[data-del-run]');
+    if (!b) return;
+    const route = destinations.find(d => d.id === state.route)?.name ?? state.route;
+    if (!confirm(`${b.dataset.who}님의 기록 ${b.dataset.time} (서울 → ${route}, ${PROGRAMS[state.program]})을 지울까요?
+되돌릴 수 없어요. 이 사람의 다음으로 빠른 기록이 있으면 그 기록이 순위에 올라와요.`)) return;
+    b.disabled = true;
+    try { await deleteRun(b.dataset.delRun); refresh(); }
+    catch (err) { alert(err.message); b.disabled = false; }
+  });
 
   return {
     /** 탭을 열 때. program: 지금 고른 프로그램으로 맞춤 */

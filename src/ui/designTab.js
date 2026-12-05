@@ -88,8 +88,8 @@ export function createDesignTab({ onChange }) {
     for (const [id, b] of modelBtns) b.classList.toggle('active', id === d.model);
     for (const [id, b] of colorBtns) b.classList.toggle('active', id === d.color);
     const where = !supabase ? '오프라인 모드라 이 브라우저에만 저장돼요.'
-      : account.isGuest ? '게스트는 이 브라우저에만 저장돼요. 로그인하면 계정에 저장되고 순위에도 보여요.'
-      : '계정에 저장되고, 착륙 기록과 순위표에 이 비행기가 함께 남아요.';
+      : account.isGuest ? '게스트는 이 브라우저에만 저장돼요. 로그인하면 계정에 저장돼요.'
+      : '계정에 저장돼요. 다른 컴퓨터에서 로그인해도 이 비행기로 날아요.';
     if ($('designWhere').textContent !== where) $('designWhere').textContent = where;
     if (renderer) showPlane(d);
   }

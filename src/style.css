@@ -198,7 +198,6 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 #colorList { display: flex; gap: 8px; flex-wrap: wrap; }
 .swatch { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px #bbb; cursor: pointer; padding: 0; }
 .swatch.active { box-shadow: 0 0 0 3px #222; }
-.planeDot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; box-shadow: 0 0 0 1px #999; }
 #modelList button { white-space: nowrap; font-size: 14px; }
 
 /* 회차 제목 */

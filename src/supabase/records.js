@@ -55,6 +55,14 @@ export async function fetchLeaderboard(route, program) {
   return error ? { error: error.message } : { rows: data };
 }
 
+/** 운영자: 기록 하나 지우기 (RLS가 운영자만 허용 — 막히면 오류 없이 0줄) */
+export async function deleteRun(runId) {
+  const { data, error } = await supabase.from('runs').delete().eq('id', runId).select('id');
+  if (error) throw new Error('기록 삭제 실패: ' + error.message);
+  if (!data?.length) throw new Error('운영자만 기록을 지울 수 있어요');
+  await loadMyBests();   // 내 기록을 지웠으면 최고 기록 표시도 바뀜
+}
+
 /** 내 기록 전체 내역 (최근 순) */
 export async function fetchMyRuns(limit = 100) {
   if (!online()) return { error: '로그인하면 내 기록을 볼 수 있어요' };

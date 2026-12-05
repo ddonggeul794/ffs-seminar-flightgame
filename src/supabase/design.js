@@ -1,4 +1,4 @@
-// 내 비행기 디자인 저장 (명세 7장): 로그인한 일반 계정 = profiles.plane_model/plane_color (기록에도 이 값이 남음)
+// 내 비행기 디자인 저장 (명세 7장): 로그인한 일반 계정 = profiles.plane_model/plane_color (순위표에는 안 보임, 2026-12-05 사용자 요청)
 // 게스트·오프라인 모드 = 이 브라우저 localStorage만
 import { supabase } from './client.js';
 import { account } from './account.js';
