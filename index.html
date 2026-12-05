@@ -16,7 +16,7 @@
 <canvas id="radar"></canvas>
 <div id="message"></div>
 <div id="toast"></div>
-<div id="helpHint"><kbd>Esc</kbd> 메뉴 · <kbd>R</kbd> 두 번 = 다시 시작</div>
+<div id="helpHint"><kbd>Esc</kbd> 메뉴 · <kbd>R</kbd> 두 번 = 다시 시작 · <kbd>M</kbd> 소리</div>
 <!-- 폰 연결이 끊겼을 때 화면 구석에 뜨는 재접속 QR -->
 <div id="phoneBox"><img alt=""><div>폰으로 찍어서 다시 접속</div><div class="code"></div></div>
 
@@ -72,6 +72,7 @@
     <div id="userBar"><span id="userName"></span>
       <button id="nickBtn" class="link">닉네임 바꾸기</button>
       <button id="logoutBtn" class="link">로그아웃</button>
+      <button id="muteBtn" class="link"></button>
     </div>
     <div class="mainTabs" id="mainTabs">
       <button data-tab="fly" class="active">✈ 비행 시작</button>
@@ -160,7 +161,17 @@
     </div>
 
     <div id="tabDesign" style="display:none">
-      <div class="note">비행기 디자인(기체 3~5종 + 색상)은 8단계에서 만들어요. 모든 기체 성능은 같아요.</div>
+      <div class="designWrap">
+        <canvas id="designPreview" width="340" height="220"></canvas>
+        <div class="designPick">
+          <h2>기체</h2>
+          <div class="tabs" id="modelList"></div>
+          <h2>색상</h2>
+          <div id="colorList"></div>
+          <div id="designMsg" class="status"></div>
+        </div>
+      </div>
+      <div class="note">모든 기체는 속도·조종·충돌 판정이 똑같아요. 모양과 색만 달라요.<br><span id="designWhere"></span></div>
     </div>
 
     <div id="tabAdmin" style="display:none">

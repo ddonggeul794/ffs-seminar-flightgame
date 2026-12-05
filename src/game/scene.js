@@ -7,11 +7,13 @@ import { getChunk, chunkOf, pruneChunks } from './city.js';
 import { landAt } from './terrain.js';
 import { hashSeed } from './rng.js';
 import { getRings, setRingDestination } from './rings.js';
+import { buildPlane, DEFAULT_DESIGN } from './planeModels.js';
 
 const C = gameplay.camera;
 const W = gameplay.world;
 const G = gameplay.guide;
 const RG = gameplay.rings;
+const FX = gameplay.effects;
 const GROUND_SIZE_M = 2 * W.viewFarM, GROUND_CELL_M = 100;
 const LAND = new THREE.Color(0x6aa84f), SEA = new THREE.Color(0x2f6fa8);
 
@@ -25,7 +27,7 @@ export function createScene(container) {
   scene.background = new THREE.Color(0x87b5e0);
   scene.fog = new THREE.Fog(0x87b5e0, W.fogNearM, W.fogFarM);
 
-  const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.5, W.viewFarM);
+  const camera = new THREE.PerspectiveCamera(FX.fovBaseDeg, innerWidth / innerHeight, 0.5, W.viewFarM);
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
@@ -154,19 +156,25 @@ export function createScene(container) {
   scene.add(gates);
   const gateMat = new THREE.MeshBasicMaterial({ color: 0x7ff0ff, transparent: true, opacity: 0.55, depthWrite: false });
 
-  // 비행기: 단순 도형 조합. 앞 = -Z
+  // 비행기: 디자인 탭에서 고른 기체·색 (planeModels.js). 앞 = -Z. 모양만 다르고 성능·충돌은 같음
   const plane = new THREE.Group();
-  const bodyMat = new THREE.MeshLambertMaterial({ color: 0xe63946 });
-  const wingMat = new THREE.MeshLambertMaterial({ color: 0xf1faee });
-  const add = (geo, mat, setup) => { const m = new THREE.Mesh(geo, mat); setup(m); plane.add(m); return m; };
-  add(new THREE.CylinderGeometry(0.6, 0.35, 7, 12), bodyMat, m => { m.rotation.x = Math.PI / 2; });
-  add(new THREE.ConeGeometry(0.6, 1.2, 12), bodyMat, m => { m.rotation.x = -Math.PI / 2; m.position.z = -4.1; });
-  add(new THREE.BoxGeometry(10, 0.15, 1.6), wingMat, m => m.position.set(0, 0, -0.5));
-  add(new THREE.BoxGeometry(3.6, 0.12, 0.9), wingMat, m => m.position.set(0, 0.2, 3.1));
-  add(new THREE.BoxGeometry(0.12, 1.5, 1.0), bodyMat, m => m.position.set(0, 0.9, 3.1));
-  const prop = add(new THREE.BoxGeometry(2.4, 0.2, 0.08), new THREE.MeshLambertMaterial({ color: 0x333333 }), m => { m.position.z = -4.75; });
   plane.rotation.order = 'YXZ';   // 요 → 피치 → 롤 순서 (비행기 자세 표준 순서)
   scene.add(plane);
+  let planeMesh = null, planeKey = '';
+  function setPlane(model, color) {
+    if (model + color === planeKey) return;
+    planeKey = model + color;
+    if (planeMesh) { plane.remove(planeMesh.group); planeMesh.dispose(); }
+    planeMesh = buildPlane(model, color);
+    plane.add(planeMesh.group);
+  }
+  setPlane(DEFAULT_DESIGN.model, DEFAULT_DESIGN.color);
+
+  // 효과 입자 (부스터 꼬리 흔적, 역부스터 연기, 고리 통과 반짝임). 한 InstancedMesh로 그림
+  const particles = createParticles(scene);
+  let fxState = { boosts: 0, slow: false };
+  let emitAcc = 0;
+  const tmpV = new THREE.Vector3();
 
   // 그림자 원 (고도 감각용)
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(3, 20),
@@ -185,10 +193,49 @@ export function createScene(container) {
   const boom = makeExplosion();
   scene.add(boom.group);
 
+  // 부스터: 날개 끝에서 하얀 흔적 / 역부스터: 꼬리에서 회색 연기. 시야각은 부스터가 많을수록 넓어짐 (속도감)
+  function updateEffects(s, dt, flying) {
+    const moving = flying && !s.frozen && s.speed > 5;
+    if (moving && (fxState.boosts > 0 || fxState.slow)) {
+      emitAcc += dt * FX.trailEmitPerS;
+      plane.updateMatrixWorld();
+      const pts = fxState.slow ? [FX.smokePoint] : FX.trailPoints;
+      const color = fxState.slow ? 0x666666 : fxState.boosts >= 3 ? 0xffd23f : 0xd8f6ff;
+      const size = fxState.slow ? FX.smokeSizeM : FX.trailSizeM + FX.trailSizePerBoostM * fxState.boosts;
+      // 흔적 조각을 진행 방향으로 늘여서 이어진 줄처럼 보이게 (조각 사이 거리 = 속도 / 초당 개수)
+      const stretch = Math.max(1, s.speed / FX.trailEmitPerS / (2 * size));
+      while (emitAcc >= 1) {
+        emitAcc--;
+        for (const p of pts) {
+          plane.localToWorld(tmpV.set(p[0], p[1], p[2]));
+          particles.spawn(tmpV.x, tmpV.y, tmpV.z, 0, fxState.slow ? 1.5 : 0, 0, FX.trailLifeS, size, color, plane.quaternion, stretch);
+        }
+      }
+    } else emitAcc = 0;
+    particles.update(dt);
+    const fov = FX.fovBaseDeg + (fxState.slow ? FX.fovSlowDeg : Math.min(FX.fovMaxExtraDeg, FX.fovPerBoostDeg * fxState.boosts));
+    if (Math.abs(camera.fov - fov) > 0.05) {
+      camera.fov += (fov - camera.fov) * (1 - Math.exp(-3 * dt));
+      camera.updateProjectionMatrix();
+    }
+  }
+
   return {
     explode(pos) { boom.start(pos); },
     clearExplosion() { boom.stop(); },
-    snapCamera(s) { camera.position.copy(goal(s)); },
+    snapCamera(s) { camera.position.copy(goal(s)); particles.clear(); },
+    /** 비행기 디자인 바꾸기 (모양만) */
+    setPlane,
+    /** 부스터 개수·역부스터 여부 → 꼬리 흔적·시야각 효과 */
+    setEffects(e) { fxState = e; },
+    /** 고리 통과 반짝임: 고리 위치 r {x,y,z} */
+    ringBurst(r) {
+      for (let i = 0; i < FX.ringBurstCount; i++) {
+        const a = Math.random() * Math.PI * 2, sp = 15 + Math.random() * 20;
+        particles.spawn(r.x, r.y, r.z, Math.cos(a) * sp, Math.sin(a) * sp, (Math.random() - 0.5) * 10,
+          FX.ringBurstLifeS, 0.9, Math.random() < 0.5 ? 0xff4fd8 : 0xfff0a0);
+      }
+    },
     /** 이번 판에 통과한 고리 집합 (숨김 처리용) */
     setCollectedRings(set) { collected = set; },
     setDestination(id) {
@@ -224,7 +271,8 @@ export function createScene(container) {
       gates.visible = !!gc && Math.hypot(s.pos.x - gc.x, s.pos.z - gc.z) < G.showWithinM;
       plane.position.set(s.pos.x, s.pos.y, s.pos.z);
       plane.rotation.set(s.pitch, s.heading, -s.bank);
-      prop.rotation.z += s.speed * dt * 2;
+      for (const sp of planeMesh.spinners) sp.rotation.z += s.speed * dt * 2;
+      updateEffects(s, dt, followCamera);
       shadow.position.set(s.pos.x, 0.2, s.pos.z);
       boom.update(dt);
       if (followCamera) camera.position.lerp(goal(s), 1 - Math.exp(-C.followPerS * dt)); // 프레임레이트와 무관하게 부드럽게
@@ -385,6 +433,47 @@ function makeExplosion() {
         b.m.rotation.x += dt * 5;
       }
       if (t > 3) this.stop();
+    },
+  };
+}
+
+// 입자 묶음: 위치·속도·수명. 수명이 다할수록 작아짐 (투명도 대신 크기로 사라지는 느낌)
+function createParticles(scene) {
+  const N = FX.maxParticles;
+  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, depthWrite: false }), N);
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const color = new THREE.Color();
+  for (let i = 0; i < N; i++) mesh.setColorAt(i, color.set(0xffffff));
+  scene.add(mesh);
+  const list = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, life: 0, size: 0, stretch: 1, q: new THREE.Quaternion() }));
+  const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
+  let next = 0;
+  const hideAll = () => { for (const p of list) p.life = 0; };
+  return {
+    /** quat·stretch: 주면 그 방향(비행기 앞뒤 = z)으로 stretch배 늘인 조각 */
+    spawn(x, y, z, vx, vy, vz, life, size, hex, quat = null, stretch = 1) {
+      const i = next; next = (next + 1) % N;   // 다 차면 가장 오래된 것부터 덮어씀
+      Object.assign(list[i], { x, y, z, vx, vy, vz, age: 0, life, size, stretch });
+      if (quat) list[i].q.copy(quat); else list[i].q.identity();
+      mesh.setColorAt(i, color.set(hex));
+      mesh.instanceColor.needsUpdate = true;
+    },
+    clear: hideAll,
+    update(dt) {
+      for (let i = 0; i < N; i++) {
+        const p = list[i];
+        let sc = 0;
+        if (p.life > 0 && (p.age += dt) < p.life) {
+          p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+          p.vx *= 0.96; p.vy *= 0.96; p.vz *= 0.96;   // 공기 저항
+          sc = p.size * (1 - p.age / p.life);
+        } else p.life = 0;
+        m4.compose(pos.set(p.x, p.y, p.z), p.q, scl.set(sc, sc, sc * p.stretch));
+        mesh.setMatrixAt(i, m4);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
     },
   };
 }

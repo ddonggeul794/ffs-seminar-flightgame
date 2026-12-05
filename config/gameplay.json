@@ -198,6 +198,9 @@
       "Digit2",
       "Digit3",
       "Digit4"
+    ],
+    "mute": [
+      "KeyM"
     ]
   },
   "phone": {
@@ -228,5 +231,44 @@
     "minTimeRatio": 0.2,
     "toleranceMs": 1500,
     "leaderboardLimit": 50
+  },
+  "sound": {
+    "_설명": "WebAudio 합성음 (8단계). 0~1 음량. M 키 또는 메뉴의 소리 버튼으로 끄고 켬",
+    "masterVolume": 0.6,
+    "engineVolume": 0.22,
+    "windVolume": 0.12,
+    "effectsVolume": 0.8
+  },
+  "effects": {
+    "_설명": "이펙트 (8단계). 부스터 = 날개 끝 흔적(trailPoints, 비행기 기준 [x,y,z] m) + 시야각 넓어짐, 역부스터 = 꼬리 연기(smokePoint) + 시야각 좁아짐. 고리 통과 = 반짝임. 흔적 조각 반지름 trailSizeM + 부스터당 trailSizePerBoostM [m], 진행 방향으로 늘여 이어 보이게",
+    "fovBaseDeg": 65,
+    "fovPerBoostDeg": 3,
+    "fovMaxExtraDeg": 12,
+    "fovSlowDeg": -4,
+    "trailEmitPerS": 60,
+    "trailLifeS": 1,
+    "trailPoints": [
+      [
+        -4.4,
+        0,
+        -0.2
+      ],
+      [
+        4.4,
+        0,
+        -0.2
+      ]
+    ],
+    "smokePoint": [
+      0,
+      0.3,
+      4
+    ],
+    "ringBurstCount": 40,
+    "ringBurstLifeS": 0.9,
+    "maxParticles": 500,
+    "trailSizeM": 0.22,
+    "trailSizePerBoostM": 0.05,
+    "smokeSizeM": 0.7
   }
 }

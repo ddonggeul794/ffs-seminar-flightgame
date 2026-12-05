@@ -2,6 +2,7 @@
 import { destinations, isOpen } from '../game/world.js';
 import { fetchLeaderboard, fetchMyRuns } from '../supabase/records.js';
 import { setName } from '../quiz/verseSets.js';
+import { modelName, colorName } from '../game/planeModels.js';
 
 const PROGRAMS = { worship: '예배', seminar: '세미나', milk: '밀크' };
 
@@ -25,6 +26,11 @@ export function createRanking({ fmtTime }) {
   const date = iso => new Date(iso).toLocaleDateString('ko-KR', { year: '2-digit', month: 'numeric', day: 'numeric' });
   const routeName = id => destinations.find(d => d.id === id)?.name ?? id;
   const setText = r => r.verse_set ? setName(r.program, r.verse_set) : '-';
+  // 비행기 칸: 색 점 + 기체 이름. 목록에 없는 값(옛 기록·이상한 값)은 "기본"
+  const planeText = r => {
+    const c = colorName(r.plane_color) ? r.plane_color : null;
+    return (c ? `<span class="planeDot" style="background:${c}" title="${colorName(c)}"></span>` : '') + (modelName(r.plane_model) ?? '기본');
+  };
 
   async function refresh() {
     routeSel.value = state.route;
@@ -45,7 +51,7 @@ export function createRanking({ fmtTime }) {
       body.innerHTML = `<table><tr><th>순위</th><th>닉네임</th><th>기록</th><th>퀴즈</th><th>프로그램</th><th>회차</th><th>비행기</th><th>날짜</th></tr>${
         res.rows.map(r => `<tr class="${r.is_me ? 'me' : ''}"><td>${r.rank}</td><td>${esc(r.nickname)}${r.is_me ? ' (나)' : ''}</td>
           <td>${fmtTime(r.time_ms)}</td><td>${r.quiz_correct}/${r.quiz_total}</td><td>${PROGRAMS[r.program]}</td><td>${setText(r)}</td>
-          <td>${esc(r.plane_model ?? '기본')}</td><td>${date(r.created_at)}</td></tr>`).join('')}</table>`;
+          <td>${planeText(r)}</td><td>${date(r.created_at)}</td></tr>`).join('')}</table>`;
     } else {
       body.innerHTML = `<table><tr><th>날짜</th><th>경로</th><th>프로그램</th><th>회차</th><th>기록</th><th>퀴즈</th><th>조작</th></tr>${
         res.rows.map(r => `<tr><td>${date(r.created_at)}</td><td>서울 → ${esc(routeName(r.route))}</td><td>${PROGRAMS[r.program]}</td><td>${setText(r)}</td>

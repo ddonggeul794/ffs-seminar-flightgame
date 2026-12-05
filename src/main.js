@@ -20,6 +20,9 @@ import { account, initAccount, signOut, updateNickname } from './supabase/accoun
 import { getBest, saveRun, loadMyBests } from './supabase/records.js';
 import { createLogin } from './ui/login.js';
 import { createRanking } from './ui/ranking.js';
+import { createDesignTab } from './ui/designTab.js';
+import { getDesign, adoptLocalDesign } from './supabase/design.js';
+import { updateEngine, sfx, isMuted, setMuted } from './game/sound.js';
 import gameplay from '../config/gameplay.json';
 
 const $ = id => document.getElementById(id);
@@ -83,12 +86,23 @@ function frame(now) {
       }
       stepQuiz(now);
     } else {
+      const wasAir = !flight.onGround, boostsBefore = run.boosts.length;
       const ev = stepRun(run, flight, input, dt, now);
+      if (wasAir && flight.onGround && ev !== 'crash') sfx.touchdown();
+      if (run.boosts.length < boostsBefore && !run.slow) { sfx.boostEnd(); sources[mode].notify({ t: 'vibrate', pattern: [30] }); }   // 부스터 하나가 끝남
       if (ev === 'crash') onCrash();
       else if (ev === 'landed') onLanded();
-      else if (ev === 'ring' && upcoming) startQuiz(now);   // 구절이 없으면(upcoming 없음) 고리만 통과
+      else if (ev === 'ring') {
+        sfx.ring();
+        view.ringBurst(run.lastRing);
+        if (upcoming) startQuiz(now);   // 구절이 없으면(upcoming 없음) 고리만 통과
+      }
     }
   }
+  // 엔진 소리·부스터 효과 (메뉴·퀴즈 중·끝난 뒤엔 엔진 끔)
+  const flyingNow = !paused && !quiz && !!input && ['ready', 'flying', 'rollout'].includes(run.phase);
+  updateEngine(flyingNow, input?.throttle ?? 0, flight.speed, run.boosts.length > 0);
+  view.setEffects({ boosts: run.destId ? run.boosts.length : 0, slow: !!(run.destId && run.slow) });
   sendPhaseIfChanged(now);
   if (!paused && run.destId) sendNextQuiz(now);
 
@@ -118,6 +132,8 @@ function beginRun(destId, program, verseSet) {
   clearTimeout(resultTimer);
   view.clearExplosion();
   resetThrottles();
+  const d = getDesign();
+  view.setPlane(d.model, d.color);   // 디자인 탭에서 고른 비행기
   startRun(run, flight, destId, program);
   run.verseSet = verseSet;   // 이 판의 구절 회차 (기록에도 남김)
   view.setCollectedRings(run.collected);
@@ -175,6 +191,7 @@ function answerQuiz(choice) {
   quiz.correct = choice === quiz.q.answer;   // 정답 판정은 PC에서만
   quiz.stacks = quiz.correct ? boostCountAfterCorrect(run) : 0;   // 재개 후 부스터 개수
   recordQuizAnswer(run, quiz.correct);
+  quiz.correct ? sfx.correct() : sfx.wrong();
   pauseTimer(run, performance.now());
   quiz.stage = 'result';
   quiz.until = performance.now() + QZ.resultShowMs;
@@ -192,6 +209,7 @@ function stepQuiz(now) {
   if (quiz.stage === 'countdown') {
     if (now >= quiz.until) {
       startQuizEffect(run, quiz.correct);   // 효과 시간은 재개한 순간부터
+      quiz.correct ? sfx.boostOn() : sfx.slowOn();
       resumeTimer(run, now);
       quiz = null;
       quizView.hide();
@@ -224,11 +242,13 @@ let resultTimer;
 function onCrash() {
   sources[mode].notify({ t: 'vibrate', pattern: [300, 100, 300] });
   view.explode(run.crashPos);
+  sfx.crash();
   clearTimeout(resultTimer);
   resultTimer = setTimeout(() => { if (run.phase === 'gameover' && !paused) showResult(); }, gameplay.collision.explosionDelayMs);
 }
 function onLanded() {
   sources[mode].notify({ t: 'vibrate', pattern: [80, 60, 80] });
+  sfx.landed();
   saveLanding();
   showResult();
 }
@@ -331,7 +351,7 @@ function drawHUD(input, now) {
       // 실속 직전 경고 + 폰 약진동 (1초마다)
       if (!flight.onGround && flight.speed < F.takeoffSpeedMps + F.stallWarnMarginMps) {
         msg = 'STALL ⚠ 속도를 올리세요';
-        if (now - lastStallBuzz > 1000) { lastStallBuzz = now; sources[mode].notify({ t: 'vibrate', pattern: [40] }); }
+        if (now - lastStallBuzz > 1000) { lastStallBuzz = now; sources[mode].notify({ t: 'vibrate', pattern: [40] }); sfx.stall(); }
       }
     }
   }
@@ -543,7 +563,9 @@ function showTab(name) {
   for (const b of document.querySelectorAll('#mainTabs [data-tab]')) b.classList.toggle('active', b.dataset.tab === tab);
   if (tab === 'rank') ranking.show(choice.program, choice.dest);
   if (tab === 'admin') adminVerses.show();
+  if (tab === 'design') designTab.show(); else designTab.hide();
 }
+const designTab = createDesignTab({ onChange: d => view.setPlane(d.model, d.color) });
 const adminVerses = createAdminVerses({ onChanged: () => loadVerses().then(updateSetupUI) });
 for (const b of document.querySelectorAll('#mainTabs [data-tab]')) b.onclick = () => showTab(b.dataset.tab);
 
@@ -574,9 +596,11 @@ $('logoutBtn').onclick = async () => {
 // 로그인 흐름: 서버 설정이 있으면 로그인(게스트 가능)부터. 로그인되면 내 최고 기록을 읽고 메인 화면
 const login = createLogin();
 account.onChange = async () => {
-  if (account.user) { login.hide(); updateSetupUI(); await Promise.all([loadMyBests(), loadVerses()]); }   // 이름 줄은 바로, 최고 기록·구절은 읽어 온 뒤
+  if (account.user) { login.hide(); adoptLocalDesign(); updateSetupUI(); await Promise.all([loadMyBests(), loadVerses()]); }   // 이름 줄은 바로, 최고 기록·구절은 읽어 온 뒤
   else login.show();
   if (tab === 'admin' && !account.isAdmin) showTab('fly');   // 운영자가 아닌 계정으로 바뀌면 관리 화면 닫기
+  if (tab === 'design') designTab.refresh();
+  if (!runInProgress()) { const d = getDesign(); view.setPlane(d.model, d.color); }   // 계정마다 저장된 비행기
   updateSetupUI();
 };
 
@@ -640,6 +664,16 @@ $('startBtn').onclick = () => {
   beginRun(choice.dest, choice.program, renderSetSelect());
   closeSetup();
 };
+// 소리 켜고 끄기: M 키 또는 메뉴의 버튼
+function renderMuteBtn() { $('muteBtn').textContent = isMuted() ? '🔇 소리 꺼짐' : '🔊 소리 켜짐'; }
+$('muteBtn').onclick = () => { setMuted(!isMuted()); renderMuteBtn(); };
+renderMuteBtn();
+addEventListener('keydown', e => {
+  if (!gameplay.keyboard.mute.includes(e.code) || e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  setMuted(!isMuted());
+  renderMuteBtn();
+  showToast(isMuted() ? '🔇 소리 꺼짐 (M으로 다시 켜기)' : '🔊 소리 켜짐');
+});
 addEventListener('keydown', e => {
   if (e.code !== 'Escape') return;
   if (setup.classList.contains('hidden')) openSetup(run.destId ? 2 : 1);

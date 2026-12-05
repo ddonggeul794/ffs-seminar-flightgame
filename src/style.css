@@ -189,3 +189,14 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 #programNote { font-size: 13px; margin-top: 4px; min-height: 0; }
 .setRow { margin-top: 8px; font-size: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #setSelect { font: inherit; font-size: 15px; padding: 6px 8px; border: 1px solid #ccd; border-radius: 8px; min-width: 200px; }
+
+/* 비행기 디자인 탭 (8단계) */
+.designWrap { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+#designPreview { width: 340px; height: 220px; border-radius: 10px; background: linear-gradient(#87b5e0, #d6e8f7); flex: none; }
+.designPick { flex: 1; min-width: 220px; }
+.designPick h2:first-child { margin-top: 0; }
+#colorList { display: flex; gap: 8px; flex-wrap: wrap; }
+.swatch { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px #bbb; cursor: pointer; padding: 0; }
+.swatch.active { box-shadow: 0 0 0 3px #222; }
+.planeDot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; box-shadow: 0 0 0 1px #999; }
+#modelList button { white-space: nowrap; font-size: 14px; }
