@@ -8,7 +8,8 @@ button { font: inherit; color: inherit; touch-action: none; }
 #app { display: grid; grid-template-columns: 130px 1fr 150px; gap: 14px; height: 100%;
        padding: 14px max(14px, env(safe-area-inset-right)) 14px max(14px, env(safe-area-inset-left)); }
 
-#throttle { position: relative; border-radius: 18px; background: #1d2a40; overflow: hidden; border: 2px solid #33476b; }
+/* 세로 길이 90%로 가운데 (2026-12-05 사용자 요청): 위아래에 여백이 생겨 손가락이 바 끝을 넘어가도 0%·100%로 잡힘 */
+#throttle { height: 90%; align-self: center; position: relative; border-radius: 18px; background: #1d2a40; overflow: hidden; border: 2px solid #33476b; }
 #throttleFill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(#ffcf3f, #ff8a00); }
 #throttleLabel { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
                  justify-content: center; font-weight: bold; text-shadow: 0 1px 3px #000; pointer-events: none; }
