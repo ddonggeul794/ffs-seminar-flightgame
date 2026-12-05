@@ -744,32 +744,49 @@ addEventListener('keydown', e => {
 // ---------------------------------------------------------------------
 const room = new MultiRoom();
 const multiCourse = { program: choice.program, dest: choice.dest };   // 멀티 코스 (싱글 선택에서 시작, 따로 바뀜)
+// 멀티 구절: 프로그램의 기본 회차 (예배·세미나 = 오늘 이전 가장 최근, 밀크 = 1화). 구절은 로그인 없이 읽힘 (RLS: 출제 켜진 것)
+function multiQuizInfo(program) {
+  const set = defaultVerseSet(program);
+  if (versesLoading()) return { ok: false, text: '구절을 불러오는 중...' };
+  if (!set) return { ok: false, text: `출제할 구절이 ${QZ.minVerses}개 미만이에요` };
+  const title = verseSetTitle(program, set);
+  return { ok: true, text: `퀴즈: ${setName(program, set)}${title ? ' · ' + title : ''}` };
+}
 const lobby = createLobby({
   room, qrDataUrl, onBack: goHome, onSolo: closeLobby, onStart: startRace,
-  programs: PROGRAMS, destinations: destinations.filter(d => isOpen(d.id)), course: multiCourse, fmtTime,
+  programs: PROGRAMS, destinations: destinations.filter(d => isOpen(d.id)), course: multiCourse, fmtTime, quizInfo: multiQuizInfo,
 });
 
-// 멀티 레이스 (M2): 로비 [출발 ▶] → 화면 분할 비행 → [로비로]
-const race = createRace({ view, sfx, hud: createSplitHud({ root: $('splitHud'), fmtTime, onLobby: endRace }) });
+// 멀티 레이스: 로비 [출발 ▶] → 화면 분할 비행 → 결과 [한 판 더 → 코스 선택] / [로비로] / [나가기 → 처음 화면]
+const race = createRace({ view, sfx, hud: createSplitHud({
+  root: $('splitHud'), fmtTime,
+  onAgain: () => endRace('course'),
+  onLobby: () => endRace('slots'),
+  onExit: () => { endRace('slots'); goHome(); },
+}) });
 room.onLeaveRace = slot => race.playerLeft(slot);
+room.onRaceMessage = (slot, msg) => race.message(slot, msg);
 function startRace({ program, destId }) {
   const seats = room.players;
   if (seats.length < gameplay.multi.minPlayers) return;
+  const verseSet = defaultVerseSet(program);
   lobby.hide();
   quizView.hide();
   room.startRace();
-  race.start({ seats, destId, program });
+  race.start({ seats, destId, program, verseSet, verses: verseSet ? activeVerses(program, verseSet) : [] });
 }
-function endRace() {
+/** to = 'course'(한 판 더: 준비 유지) | 'slots'(로비로) */
+function endRace(to = 'slots') {
   race.stop();
-  room.endRace();
+  room.endRace({ keepReady: to === 'course' });
   // 싱글 화면(로비 뒤)을 원래 목적지·카메라로
   view.setDestination(me().run.destId || choice.dest);
   view.snapCamera(me().flight);
-  lobby.show();
+  lobby.show(to);
 }
 function openLobby() {
   room.open();
+  loadVerses();   // 로그인 안 해도 멀티 퀴즈 구절을 읽음
   setup.classList.add('hidden');
   lobby.show();
 }

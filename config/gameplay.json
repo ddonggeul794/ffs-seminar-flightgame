@@ -313,6 +313,25 @@
     "radarRangeM": 3000,
     "endDelayMs": 2500,
     "_maxPixelRatio": "멀티 화면 해상도 배율 상한 (카메라 여러 개라 그리기 부담을 줄임). 싱글은 2",
-    "maxPixelRatio": 1
+    "maxPixelRatio": 1,
+    "_rules": "M3 레이스 규칙 (멀티 명세 6·7장). 제한 시간 = 목표 시간 × timeLimitMultiplier (출발 신호부터), 남은 시간이 timeLimitWarnS초 아래면 칸에 표시. 퀴즈 정답 = 부스터 +quizBoostBonus(quizBoostDurationS초, 다시 맞히면 시간만 처음부터) + 아이템 1개, 오답 = 정답 부스터가 사라지고 wrongSlowS초 동안 최고 속도 × wrongSlowSpeedMul (조종 둔화 없음). 멀티는 퀴즈로 타이머를 멈추거나 빼지 않음",
+    "timeLimitMultiplier": 2,
+    "timeLimitWarnS": 60,
+    "quizBoostBonus": 0.4,
+    "quizBoostDurationS": 15,
+    "wrongSlowS": 5,
+    "wrongSlowSpeedMul": 0.65,
+    "_items": "아이템 (멀티 명세 7.2·7.3). 정답마다 itemWeights 비율로 하나, 최대 maxItems개 (넘으면 가장 먼저 얻은 것이 빠짐). 얼음 iceS초 제자리 멈춤 (또 맞으면 다시 iceS초). 부스터 itemBoostS초 동안 +itemBoostBonus (정답 부스터와 더해짐). 저길보세요 = 그 자리에서 lookThereTurnSec초 동안 기수를 반대로. 맞은 칸에 hitBannerMs 동안 '누구의 무엇!' 표시. 폰의 사용 요청은 PC 확인이 올 때까지 itemUseResendMs마다 다시 보냄",
+    "itemWeights": { "ice": 1, "boost": 1, "lookThere": 1 },
+    "maxItems": 3,
+    "iceS": 5,
+    "itemBoostBonus": 0.2,
+    "itemBoostS": 10,
+    "lookThereTurnSec": 1.5,
+    "hitBannerMs": 2000,
+    "itemUseResendMs": 300,
+    "_fx": "아이템 연출 (3D 그림 글자). 천사·사탄 크기 actorSizeM, 사탄이 날아오는 시간 actorArriveS",
+    "actorSizeM": 4,
+    "actorArriveS": 0.5
   }
 }

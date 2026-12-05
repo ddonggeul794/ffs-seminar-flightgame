@@ -119,6 +119,8 @@ export const sfx = {
   crash()     { noise(0, 1.6, 2500, 1); tone(90, 0, 1.2, 'sawtooth', 0.4, 30); },
   stall()     { tone(1000, 0, 0.08, 'square', 0.15); tone(1000, 0.12, 0.08, 'square', 0.15); },
   click()     { tone(1200, 0, 0.04, 'square', 0.08); },
+  freeze()    { tone(1800, 0, 0.3, 'sine', 0.25, 2600); tone(2400, 0.08, 0.5, 'sine', 0.2, 3200); noise(0, 0.5, 6000, 0.15); },   // 멀티 얼음
+  poke()      { tone(500, 0, 0.12, 'square', 0.2, 900); tone(350, 0.14, 0.5, 'triangle', 0.25, 180); },                       // 멀티 저길보세요
   count(go)   { tone(go ? 1320 : 660, 0, go ? 0.45 : 0.15, 'square', 0.2); },   // 멀티 출발 카운트다운 3·2·1 / 출발!
 };
 

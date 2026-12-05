@@ -10,7 +10,8 @@ const M = gameplay.multi;
 const PREVIEW_W = 240, PREVIEW_H = 140;
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function createLobby({ room, qrDataUrl, onBack, onSolo, onStart, programs, destinations, course, fmtTime }) {
+// quizInfo(program) → { ok, text }: 그 프로그램으로 출제할 수 있나 + 회차 안내 (main.js가 구절 목록으로 만듦)
+export function createLobby({ room, qrDataUrl, onBack, onSolo, onStart, programs, destinations, course, fmtTime, quizInfo }) {
   const $ = id => document.getElementById(id);
   const el = $('lobby');
   let visible = false, lastQrCode = null;
@@ -32,8 +33,13 @@ export function createLobby({ room, qrDataUrl, onBack, onSolo, onStart, programs
     return [d.id, b];
   });
   function renderCourse() {
-    for (const [id, b] of progBtns) b.classList.toggle('active', id === course.program);
+    // 구절이 모자란 프로그램은 고를 수 없음 (싱글과 같은 기준). 고른 게 안 되면 되는 것으로
+    const ok = id => quizInfo(id).ok;
+    if (!ok(course.program)) course.program = progBtns.map(([id]) => id).find(ok) ?? course.program;
+    for (const [id, b] of progBtns) { b.classList.toggle('active', id === course.program); b.disabled = !ok(id); }
     for (const [id, b] of destBtns) b.classList.toggle('active', id === course.dest);
+    const t = quizInfo(course.program).text;
+    if ($('lcSet').textContent !== t) $('lcSet').textContent = t;
   }
   function setMode(m) {
     mode = m;
@@ -149,6 +155,7 @@ export function createLobby({ room, qrDataUrl, onBack, onSolo, onStart, programs
       next.disabled = !room.allReady;
       next.textContent = room.allReady ? '출발 ▶' : '출발 ▶ (모두 준비되면)';
       back.textContent = '← 자리로';
+      renderCourse();   // 구절을 늦게 읽어 와도 반영
       $('lcPlayers').innerHTML = ps.map(s => `<span class="chip" style="--c:${s.color}">P${s.slot} ${esc(s.nickname)} ${!room.isOnline(s) ? '📵' : s.ready ? '✔' : '…'}</span>`).join('');
     }
     $('lobbySoloBtn').style.display = ps.length === 1 ? '' : 'none';   // 1명만 남으면 (명세 5.4)
@@ -158,17 +165,18 @@ export function createLobby({ room, qrDataUrl, onBack, onSolo, onStart, programs
   $('lobbyBackBtn').onclick = () => mode === 'course' ? setMode('slots') : onBack();
   $('lobbyNextBtn').onclick = () => {
     if (mode === 'slots') { if (room.players.length >= M.minPlayers) setMode('course'); return; }
-    if (room.allReady && course.dest) onStart({ program: course.program, destId: course.dest });
+    if (room.allReady && course.dest && quizInfo(course.program).ok) onStart({ program: course.program, destId: course.dest });
   };
   $('lobbySoloBtn').onclick = onSolo;
   setInterval(render, 300);   // 끊김 표시는 시간이 지나면서 바뀌므로 주기적으로도
 
   return {
-    show() {
+    /** to = 'slots'(자리) | 'course'(코스 고르기 — 레이스 뒤 "한 판 더") */
+    show(to = 'slots') {
       if (!renderer) initPreview();
       visible = true;
       el.classList.remove('hidden');
-      setMode('slots');
+      setMode(to === 'course' && room.players.length >= M.minPlayers ? 'course' : 'slots');
       lastQrCode = null;
       for (const c of cards) c.key = '';
       render();

@@ -3,9 +3,11 @@ import Peer from 'peerjs';
 import { createTilt, applyDeadzone, screenAngle } from './tilt.js';
 import { PROTOCOL_VERSION, CONNECT_OPTIONS, normalizeRoomCode, roomPeerId } from '../net/protocol.js';
 import { createPhoneLobby } from './lobby.js';
+import { ITEMS } from '../game/items.js';
 import gameplay from '../../config/gameplay.json';
 
 const P = gameplay.phone;
+const MU = gameplay.multi;
 const $ = id => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const params = new URLSearchParams(location.search);
@@ -30,6 +32,13 @@ const state = {
   confirmRestart: false,       // 다시 시작 확인 창이 떠 있나
   picked: null,                // 내가 고른 번호 (PC 결과가 올 때까지 다시 보냄)
   quizResult: null,            // { quizId, correct, effect, answer }
+  // 같이 하기 레이스 (멀티 명세 6·7장)
+  info: {},                    // 마지막 state 메시지 (도착 기록·게임 오버 이유·관전 대상 등)
+  items: [], itemCan: false, itemTarget: false,   // PC가 관리하는 내 아이템 (보여주기만)
+  useSeq: 0, pendingUse: null, // 사용 요청 { id, slot, item, until } — PC 확인(ack)이 올 때까지 다시 보냄
+  specSeq: 0,                  // 관전 탭 번호 (PC가 같은 번호를 한 번만 처리)
+  lastHitId: 0, hit: null,     // 맞은 알림 { text, until }
+  result: null,                // 레이스 결과 { outcome, timeMs, place, quizCorrect, quizTotal, players }
 };
 
 const tilt = createTilt();
@@ -112,7 +121,9 @@ function onMessage(msg) {
       break;
     case 'state':
       if (msg.phase !== state.phase) state.confirmRestart = false;   // 단계가 바뀌면 확인 창은 닫음
+      if (msg.phase === 'countdown' && typeof msg.n === 'number' && state.phase !== 'countdown') { state.result = null; state.items = []; }   // 새 레이스
       state.phase = msg.phase;
+      state.info = msg;
       state.countN = typeof msg.n === 'number' ? msg.n : null;   // 같이 하기 출발 카운트다운 숫자 (0 = 출발!)
       // 미리 받아 둔 문제면 바로 띄움 (문제 본문 메시지를 기다리지 않음)
       if (msg.phase === 'quiz' && msg.quizId && state.quiz?.quizId !== msg.quizId && state.nextQuiz?.quizId === msg.quizId) {
@@ -130,6 +141,24 @@ function onMessage(msg) {
         state.quizResult = msg;
         renderQuizResult();
       }
+      break;
+    case 'items':   // 같이 하기: 내 아이템 목록 (PC가 관리)
+      if (!Array.isArray(msg.items)) break;
+      state.items = msg.items.filter(id => ITEMS[id]);
+      state.itemCan = !!msg.can;
+      state.itemTarget = !!msg.target;
+      if (state.pendingUse && msg.ack >= state.pendingUse.id) state.pendingUse = null;
+      break;
+    case 'hit':     // 같이 하기: 내가 아이템에 맞음
+      if (typeof msg.id === 'number' && msg.id <= state.lastHitId) break;
+      state.lastHitId = msg.id ?? state.lastHitId;
+      if (ITEMS[msg.item]) {
+        state.hit = { text: `P${msg.from}의 ${ITEMS[msg.item].icon} ${ITEMS[msg.item].name}!`, until: performance.now() + MU.hitBannerMs };
+        navigator.vibrate?.([200, 80, 200]);
+      }
+      break;
+    case 'result':  // 같이 하기: 레이스 결과
+      state.result = msg;
       break;
     case 'throttleReset':   // 새 판·다시 시작: 슬라이더를 0으로
       state.throttle = 0;
@@ -272,6 +301,12 @@ function renderQuizResult() {
     b.classList.toggle('wrong', i === state.picked && !r.correct);
   });
   $('qResult').className = r.correct ? 'ok' : 'bad';
+  if (r.multi) {
+    $('qResult').textContent = r.correct
+      ? `⭕ 정답! 🚀 부스터 +${r.boostPct}% (${r.boostS}초)${ITEMS[r.item] ? ` · 🎁 ${ITEMS[r.item].icon} ${ITEMS[r.item].name} 획득` : ''}`
+      : `❌ 오답 🐢 ${r.slowS}초 감속`;
+    return;
+  }
   $('qResult').textContent = r.correct
     ? `⭕ 정답! 🚀 부스터${(r.stacks ?? 1) > 1 ? ` ${r.stacks}개 겹침` : ''} (최고 속도 ×${r.mul ?? ''})${r.bonusS ? ` · 기록 −${r.bonusS}초` : ''}`
     : '❌ 오답 🐢 역부스터 (부스터 사라짐 · 속도 감소 + 조종 둔화)';
@@ -351,7 +386,8 @@ document.addEventListener('visibilitychange', () => {
 // 화면 표시
 // =====================================================================
 let warnText = '';
-const PHASE_LABEL = { lobby: 'PC: 대기 중', course: 'PC: 코스 고르는 중', flying: '비행 중', gameover: '💥 추락', quiz: '퀴즈', countdown: '곧 재개', result: '도착!' };
+const PHASE_LABEL = { lobby: 'PC: 대기 중', course: 'PC: 코스 고르는 중', flying: '비행 중', gameover: '💥 추락', quiz: '퀴즈', countdown: '곧 재개', result: MULTI ? '레이스 끝' : '도착!',
+  frozen: '🥶 얼음', finished: '🛬 도착', spectating: '👀 관전 중' };
 
 function draw() {
   const connected = !!(conn && conn.open);
@@ -385,20 +421,124 @@ function draw() {
   // 퀴즈 화면은 PC가 퀴즈 단계일 때만. 재개 대기 중엔 조종기 위에 "부스트 온!" (손이 슬라이더를 만질 수 있게)
   $('quizScreen').classList.toggle('show', connected && state.phase === 'quiz' && !!state.quiz);
   // 재개 대기 1초: 숫자 없이 "부스트 온!" (결과를 못 받았으면 "곧 재개")
-  const cd = connected && state.phase === 'countdown';
+  const frozen = connected && state.phase === 'frozen';
+  const cd = connected && (state.phase === 'countdown' || frozen);
   $('countdown').classList.toggle('show', cd);
-  if (cd && state.countN != null) {
+  if (frozen) {
+    const html = `<span class="ice">🥶 ${state.info.n ?? ''}</span><small>얼었어요! 녹으면 같은 속도로 다시 출발해요</small>`;
+    if ($('countdown').innerHTML !== html) $('countdown').innerHTML = html;
+  } else if (cd && state.countN != null) {
     // 같이 하기 출발 카운트다운 (퀴즈 재개 대기와 같은 덮개를 씀)
     const html = `<span class="boost">${state.countN > 0 ? state.countN : '출발!'}</span><small>${state.countN > 0 ? '스로틀은 0에 두고 신호를 기다리세요' : '스로틀을 올리세요!'}</small>`;
     if ($('countdown').innerHTML !== html) $('countdown').innerHTML = html;
   } else if (cd) {
     const ok = state.quizResult?.correct;
-    const big = ok === true ? '🚀 부스트 온!' : ok === false ? '🐢 역부스터' : '곧 재개';
+    const big = ok === true ? '🚀 부스트 온!' : ok === false ? (MULTI ? '🐢 감속' : '🐢 역부스터') : '곧 재개';
     const html = `<span class="${ok === false ? 'slow' : 'boost'}">${big}</span><small>폰을 수평으로 · 스로틀 확인</small>`;
     if ($('countdown').innerHTML !== html) $('countdown').innerHTML = html;
   }
+  if (MULTI) drawRace(connected);
 
   requestAnimationFrame(draw);
+}
+
+// =====================================================================
+// 같이 하기 레이스: 아이템 칸, 맞은 알림, 도착·게임 오버·관전·결과 화면
+// =====================================================================
+const fmtTime = (ms, cs = true) => {
+  const t = Math.max(0, ms) / 1000, m = Math.floor(t / 60), s = t - m * 60;
+  return cs ? `${m}:${s.toFixed(2).padStart(5, '0')}` : `${m}:${String(Math.round(s)).padStart(2, '0')}`;
+};
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const itemButtons = [...document.querySelectorAll('#items button')];
+// 지금 칸 i의 아이템 (사용 요청 중인 칸은 빈 것처럼 — PC 확인이 오면 목록이 새로 옴)
+const shownItems = () => state.items.filter((_, i) => !(state.pendingUse && state.pendingUse.slot === i));
+function itemUsable(id) {
+  return !!id && !state.pendingUse && state.itemCan && state.phase === 'flying' && (!ITEMS[id].targetsOther || state.itemTarget);
+}
+itemButtons.forEach((b, i) => tapButton(b, () => {
+  const id = shownItems()[i];
+  if (!itemUsable(id)) { if (id) navigator.vibrate?.(15); return; }
+  const slot = state.items.indexOf(id);
+  state.pendingUse = { id: ++state.useSeq, slot, item: id, until: performance.now() + 2000 };
+  sendUse();
+  navigator.vibrate?.(40);
+}));
+function sendUse() {
+  const u = state.pendingUse;
+  if (u) send({ t: 'useItem', slot: u.slot, item: u.item, id: u.id });
+}
+// PC 확인(ack)이 올 때까지 다시 보냄. 2초 넘게 안 오면 포기 (목록은 PC가 다시 보내 줌)
+setInterval(() => {
+  if (!state.pendingUse) return;
+  if (performance.now() > state.pendingUse.until) { state.pendingUse = null; return; }
+  sendUse();
+}, MU.itemUseResendMs);
+
+// 관전: 처음 누르면 관전 모드, 이후 화면을 탭할 때마다 다음 사람. 빠질 수 있어 몇 번 보냄 (PC는 같은 id를 한 번만)
+function spectateNext() {
+  const msg = { t: 'spectate', dir: 1, id: ++state.specSeq };
+  for (const ms of [0, 150, 300]) setTimeout(() => send(msg), ms);
+  navigator.vibrate?.(30);
+}
+tapButton($('spectateBtn'), spectateNext);
+$('raceOver').addEventListener('pointerdown', e => { if (state.phase === 'spectating' && e.target.id !== 'spectateBtn') spectateNext(); });
+
+let itemsKey = '', overKey = '';
+function drawRace(connected) {
+  // 아이템 칸
+  const list = shownItems();
+  const ik = [list.join(), state.itemCan, state.itemTarget, state.phase, !!state.pendingUse, state.pendingUse?.slot].join('|');
+  if (ik !== itemsKey) {
+    itemsKey = ik;
+    itemButtons.forEach((b, i) => {
+      const id = list[i];
+      b.className = !id ? 'empty' : itemUsable(id) ? '' : 'locked';
+      b.innerHTML = id ? `<span class="ic">${ITEMS[id].icon}</span>${ITEMS[id].name}` : '빈 칸';
+    });
+  }
+  // 맞은 알림
+  const hit = state.hit && performance.now() < state.hit.until ? state.hit.text : '';
+  if ($('hitToast').textContent !== hit) $('hitToast').textContent = hit;
+  $('hitToast').classList.toggle('show', !!hit);
+
+  // 도착·게임 오버·관전·결과 화면
+  const ph = connected ? state.phase : '', inf = state.info;
+  let cls = '', title = '', body = '', btn = false, hint = '';
+  if (ph === 'finished') {
+    cls = 'good'; title = '🛬 도착!';
+    body = `<big>${fmtTime(inf.timeMs ?? 0)}</big>${inf.place ? `지금 ${inf.place}위` : ''}`;
+    btn = true; hint = '누르지 않으면 레이스가 끝날 때까지 이 화면이에요';
+  } else if (ph === 'gameover') {
+    cls = 'bad';
+    title = inf.outcome === 'timeout' ? '⏰ 시간 초과' : inf.outcome === 'left' ? '🚪 나감' : '💥 게임 오버';
+    body = inf.outcome === 'timeout' ? '제한 시간이 지났어요' : esc(inf.reason ?? '');
+    btn = true;
+  } else if (ph === 'spectating') {
+    title = '👀 관전 중';
+    body = inf.watch ? `<b>P${inf.watch.slot} ${esc(inf.watch.nickname)}</b> 따라가는 중<br>아직 날고 있는 사람 ${inf.flying ?? 0}명` : '날고 있는 사람이 없어요';
+    hint = inf.watch && inf.flying > 1 ? '화면을 탭하면 다음 사람' : '';
+  } else if (ph === 'result') {
+    const r = state.result;
+    title = '🏁 레이스 끝';
+    if (r) {
+      cls = r.outcome === 'landed' ? 'good' : 'bad';
+      const out = { landed: '🛬 도착', crash: '💥 게임 오버', timeout: '⏰ 시간 초과', left: '🚪 나감' }[r.outcome] ?? '';
+      body = r.outcome === 'landed'
+        ? `<big>${r.place}위 · ${fmtTime(r.timeMs)}</big>퀴즈 ${r.quizCorrect}/${r.quizTotal} 맞힘`
+        : `${out}<br>퀴즈 ${r.quizCorrect}/${r.quizTotal} 맞힘`;
+    } else body = '결과를 받는 중...';
+    hint = 'PC에서 다음을 고르는 중이에요 (한 판 더 · 로비로 · 나가기)';
+  }
+  const key = [ph, cls, title, body, btn, hint].join('|');
+  if (key !== overKey) {
+    overKey = key;
+    $('raceOver').className = title ? 'show ' + cls : '';
+    $('roTitle').textContent = title;
+    $('roBody').innerHTML = body;
+    $('spectateBtn').style.display = btn ? '' : 'none';
+    $('roHint').textContent = hint;
+  }
 }
 
 // 같이 하기: 참가 화면부터 (방 코드가 있을 때만. 없으면 싱글처럼 코드를 쳐서 들어오고, PC가 멀티 방이라고 알려 주면 다시 열림)
@@ -409,3 +549,6 @@ if (MULTI && state.code) {
   });
 }
 requestAnimationFrame(draw);
+
+// 개발 서버에서만: 브라우저 자동 테스트용 (배포 빌드에는 안 들어감)
+if (import.meta.env.DEV) window.__ctl = { state, onMessage };

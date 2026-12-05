@@ -282,10 +282,33 @@ body.racing #hud, body.racing #topCenter, body.racing #radar, body.racing #messa
 .shEnd { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #fff; color: #222; border-radius: 14px; padding: 22px 30px; min-width: 380px; pointer-events: auto; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
 .shEnd.hidden { display: none; }
 .shEnd h2 { margin: 0 0 12px; }
-.shEndList { text-align: left; padding: 0; margin: 0 0 16px; list-style: none; }
-.shEndList .no { display: inline-block; width: 30px; }
-.shEndList li { border-left: 6px solid var(--c); padding: 6px 10px; margin: 6px 0; display: flex; justify-content: space-between; gap: 20px; font-size: 17px; font-weight: bold; }
-.shEndList .rec { font-family: Consolas, monospace; }
+.shEndTable { border-collapse: collapse; margin: 0 auto 16px; font-size: 17px; }
+.shEndTable th { font-size: 13px; color: #667; font-weight: normal; padding: 2px 12px; }
+.shEndTable td { padding: 7px 12px; font-weight: bold; text-align: left; border-bottom: 1px solid #eee; }
+.shEndTable td.no { border-left: 6px solid var(--c); text-align: center; font-size: 20px; }
+.shEndTable td.rec { font-family: Consolas, monospace; }
+.shEndTable td.who, .shEndTable td.rec { white-space: nowrap; }
+.shEndTable td.out { font-weight: normal; font-size: 15px; max-width: 260px; }
+.shEndBtns { display: flex; gap: 10px; justify-content: center; }
+/* M3: 제한 시간·효과·아이템·알림·관전·퀴즈 덮개·얼음 */
+.shLimit { position: absolute; top: 78px; left: 12px; font-weight: bold; font-size: 16px; color: #ffd23f; text-shadow: 0 2px 4px rgba(0,0,0,.8); }
+.shFx { position: absolute; top: 104px; left: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: 14px; font-weight: bold; }
+.shFx span { background: rgba(0,0,0,.5); border-radius: 6px; padding: 2px 8px; }
+.shFx .b { color: #ffe27a; }
+.shFx .s { color: #ff9d94; }
+.shFx .items { font-size: 22px; padding: 1px 6px; letter-spacing: 2px; }
+.shBanner { position: absolute; left: 50%; top: 36%; transform: translateX(-50%); display: none; font-size: 26px; font-weight: 900; padding: 6px 18px; border-radius: 12px; white-space: nowrap; z-index: 1; }
+.shBanner.show { display: block; animation: shPop .35s ease-out; }
+.shBanner.hit { background: rgba(160,20,40,.85); }
+.shBanner.used { background: rgba(30,80,170,.85); font-size: 20px; }
+@keyframes shPop { from { transform: translateX(-50%) scale(1.6); } to { transform: translateX(-50%) scale(1); } }
+.shWatch { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.65); border-radius: 999px; padding: 3px 14px; font-size: 15px; white-space: nowrap; }
+.shWatch:empty { display: none; }
+.shOver.quiz { background: rgba(0,0,0,.72); }
+.shOver .boostOn { color: #ffd23f; }
+.shOver .slowOn { color: #ff9d94; }
+.shCell.iced { box-shadow: inset 0 0 0 4px var(--slot), inset 0 0 60px 20px rgba(170,230,255,.75); }
+.shMsg.ice { color: #bfefff; font-size: 30px; }
 .shQuit { position: absolute; right: 10px; top: 10px; pointer-events: auto; background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 8px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
 
 /* ---- 기록 순위 (처음 화면에서 엶) — 타이틀(100) 위 ---- */

@@ -46,6 +46,7 @@ export class MultiRoom {
     this.slots = Array.from({ length: M.maxPlayers }, (_, i) => blankSlot(i + 1));
     this.onChange = () => {};  // 자리·연결 상태가 바뀌면 (PC 로비 화면 갱신)
     this.onLeaveRace = slotNo => {};   // 레이스 중 폰이 "나가기"를 누름 (race.js가 그 사람을 나감 처리)
+    this.onRaceMessage = (slotNo, msg) => {};   // 레이스 중 폰 메시지: useItem(아이템 사용)·spectate(관전) (race.js)
     this._timer = 0;
   }
 
@@ -129,6 +130,10 @@ export class MultiRoom {
       }
       case 'ready':
         if (s.ready !== !!msg.ready) { s.ready = !!msg.ready; this._changed(); }
+        break;
+      case 'useItem':
+      case 'spectate':
+        if (this.locked) this.onRaceMessage(s.slot, msg);
         break;
       case 'leave':
         sendTo(conn, { t: 'left' });
@@ -221,11 +226,14 @@ export class MultiRoom {
     this._changed();
   }
 
-  /** 레이스 끝 → 로비: 준비는 풀림 (다음 판 전에 영점 다시). 레이스 중 끊긴 사람은 다음 _tick에서 빠지고 당겨짐 */
-  endRace() {
+  /**
+   * 레이스 끝 → 로비: 준비는 풀림 (다음 판 전에 영점 다시). 레이스 중 끊긴 사람은 다음 _tick에서 빠지고 당겨짐
+   * keepReady = "한 판 더" (바로 코스 고르기로, 같은 사람이 준비된 채로)
+   */
+  endRace({ keepReady = false } = {}) {
     this.locked = false;
-    this.phase = 'lobby';
-    for (const s of this.slots) s.ready = false;
+    this.phase = keepReady ? 'course' : 'lobby';
+    if (!keepReady) for (const s of this.slots) s.ready = false;
     this._compact();
     this._tick();
   }

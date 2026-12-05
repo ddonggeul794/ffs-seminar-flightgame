@@ -233,6 +233,8 @@ export function createScene(container) {
       ground: makeGround(groundSizeM),
       mesh: null, key: '', materials: [], opacity: 1, label: null,
       camGoal: new THREE.Vector3(), distanceM: C.distanceM,
+      emitAcc: 0, watching: null, baseFov: FX.fovBaseDeg,
+      actors: null,   // 멀티 아이템 연출 (makeActors)
       setPlane(model, color, translucent = false) {
         if (model + color === v.key) return;
         v.key = model + color;
@@ -274,6 +276,7 @@ export function createScene(container) {
         if (v.label) v.label.visible = on;
       },
       dispose() {
+        if (v.actors) { v.actors.dispose(); v.actors = null; }
         for (const o of [plane, shadow, gates, boom.group]) scene.remove(o);
         v.mesh?.dispose();
         shadow.geometry.dispose(); shadow.material.dispose();
@@ -296,35 +299,41 @@ export function createScene(container) {
   // 효과 입자 (부스터 꼬리 흔적, 역부스터 연기, 고리 통과 반짝임). 한 InstancedMesh로 그림
   const particles = createParticles(scene);
   let fxState = { boosts: 0, slow: false };
-  let emitAcc = 0;
   const tmpV = new THREE.Vector3();
 
-  // 부스터: 날개 끝에서 하얀 흔적 / 역부스터: 꼬리에서 회색 연기. 시야각은 부스터가 많을수록 넓어짐 (속도감) — 싱글
-  function updateEffects(s, dt, flying) {
-    const plane = single.plane;
+  // 부스터: 날개 끝에서 하얀 흔적 / 역부스터: 꼬리에서 회색 연기 (멀티는 사람마다 v.emitAcc)
+  function emitTrail(v, s, fx, dt, flying, yellowAt = 3) {   // yellowAt: 이 개수부터 노란 흔적 (싱글 3, 멀티 2 = 정답+아이템 부스터)
+    const plane = v.plane;
     const moving = flying && !s.frozen && s.speed > 5;
-    if (moving && (fxState.boosts > 0 || fxState.slow)) {
-      emitAcc += dt * FX.trailEmitPerS;
+    if (moving && (fx.boosts > 0 || fx.slow)) {
+      v.emitAcc += dt * FX.trailEmitPerS;
       plane.updateMatrixWorld();
-      const pts = fxState.slow ? [FX.smokePoint] : FX.trailPoints;
-      const color = fxState.slow ? 0x666666 : fxState.boosts >= 3 ? 0xffd23f : 0xd8f6ff;
-      const size = fxState.slow ? FX.smokeSizeM : FX.trailSizeM + FX.trailSizePerBoostM * fxState.boosts;
+      const pts = fx.slow ? [FX.smokePoint] : FX.trailPoints;
+      const color = fx.slow ? 0x666666 : fx.boosts >= yellowAt ? 0xffd23f : 0xd8f6ff;
+      const size = fx.slow ? FX.smokeSizeM : FX.trailSizeM + FX.trailSizePerBoostM * fx.boosts;
       // 흔적 조각을 진행 방향으로 늘여서 이어진 줄처럼 보이게 (조각 사이 거리 = 속도 / 초당 개수)
       const stretch = Math.max(1, s.speed / FX.trailEmitPerS / (2 * size));
-      while (emitAcc >= 1) {
-        emitAcc--;
+      while (v.emitAcc >= 1) {
+        v.emitAcc--;
         for (const p of pts) {
           plane.localToWorld(tmpV.set(p[0], p[1], p[2]));
-          particles.spawn(tmpV.x, tmpV.y, tmpV.z, 0, fxState.slow ? 1.5 : 0, 0, FX.trailLifeS, size, color, plane.quaternion, stretch);
+          particles.spawn(tmpV.x, tmpV.y, tmpV.z, 0, fx.slow ? 1.5 : 0, 0, FX.trailLifeS, size, color, plane.quaternion, stretch);
         }
       }
-    } else emitAcc = 0;
-    particles.update(dt);
-    const fov = FX.fovBaseDeg + (fxState.slow ? FX.fovSlowDeg : Math.min(FX.fovMaxExtraDeg, FX.fovPerBoostDeg * fxState.boosts));
-    if (Math.abs(camera.fov - fov) > 0.05) {
-      camera.fov += (fov - camera.fov) * (1 - Math.exp(-3 * dt));
-      camera.updateProjectionMatrix();
+    } else v.emitAcc = 0;
+  }
+  // 시야각은 부스터가 많을수록 넓어짐 (속도감)
+  function easeFov(cam, base, fx, dt) {
+    const fov = base + (fx?.slow ? FX.fovSlowDeg : Math.min(FX.fovMaxExtraDeg, FX.fovPerBoostDeg * (fx?.boosts ?? 0)));
+    if (Math.abs(cam.fov - fov) > 0.05) {
+      cam.fov += (fov - cam.fov) * (1 - Math.exp(-3 * dt));
+      cam.updateProjectionMatrix();
     }
+  }
+  function updateEffects(s, dt, flying) {
+    emitTrail(single, s, fxState, dt, flying);
+    particles.update(dt);
+    easeFov(camera, FX.fovBaseDeg, fxState, dt);
   }
 
   const viewerOf = i => multi ? multi.viewers[i] : single;
@@ -377,6 +386,8 @@ export function createScene(container) {
         const cam = new THREE.PerspectiveCamera(MU.fovDegByPlayers[n] ?? FX.fovBaseDeg, 1, 0.5, MU.viewFarM);
         const v = makeViewer({ cam, groundSizeM: 2 * MU.viewFarM, lane: p.lane });
         v.distanceM = MU.cameraDistanceMByPlayers[n] ?? C.distanceM;
+        v.baseFov = cam.fov;
+        v.actors = makeActors(scene);
         v.setPlane(p.model, p.color, true);
         v.label = makeLabel(p.nickname, p.slotColor);
         scene.add(v.label);
@@ -416,7 +427,8 @@ export function createScene(container) {
     },
 
     /**
-     * 멀티 칸 그리기. views[i] = { pose, rect: { x, y, w, h } (CSS px, 왼쪽 위 기준), collected, follow }
+     * 멀티 칸 그리기. views[i] = { pose, rect: { x, y, w, h } (CSS px, 왼쪽 위 기준), collected, follow,
+     *   watch: 이 칸에서 볼 사람 순번 (기본 i, 관전이면 다른 사람), fx: { boosts, slow, ice, angel, devil, flying } | null }
      * views 순서 = setMulti의 players 순서
      */
     renderSplit(views, dt) {
@@ -430,24 +442,32 @@ export function createScene(container) {
       updateChunks(pts, loadR);
       updateRings(pts, loadR);
 
-      views.forEach((v, i) => { vs[i].place(v.pose, dt); vs[i].boom.update(dt); });
+      views.forEach((v, i) => {
+        vs[i].place(v.pose, dt);
+        vs[i].boom.update(dt);
+        if (v.fx) emitTrail(vs[i], v.pose, v.fx, dt, v.fx.flying, 2);
+        vs[i].actors?.update(v.pose, v.fx, dt);
+      });
       particles.update(dt);
 
       const H = innerHeight;
       renderer.setScissorTest(true);
       views.forEach((v, i) => {
         const me = vs[i], r = v.rect;
+        const t = v.watch ?? i, tv = views[t];   // 이 칸이 따라보는 사람
         vs.forEach((o, j) => {
-          o.ground.mesh.visible = j === i;
-          o.gates.visible = j === i && gatesNear(o.gates, v.pose.pos);
-          o.setOpacity(j === i ? 1 : MU.otherPlaneOpacity);
-          o.label.visible = j !== i;
+          o.ground.mesh.visible = j === t;
+          o.gates.visible = j === t && gatesNear(o.gates, tv.pose.pos);
+          o.setOpacity(j === t ? 1 : MU.otherPlaneOpacity);
+          o.label.visible = j !== t;
         });
-        showRings(v.collected);
-        placeClouds(v.pose.pos);
+        showRings(tv.collected);
+        placeClouds(tv.pose.pos);
         const aspect = r.w / Math.max(1, r.h);
         if (Math.abs(me.camera.aspect - aspect) > 1e-3) { me.camera.aspect = aspect; me.camera.updateProjectionMatrix(); }
-        me.follow(v.pose, dt, v.follow !== false);
+        if (me.watching !== t) { me.watching = t; me.camera.position.copy(me.goal(tv.pose)); }   // 관전 대상이 바뀌면 카메라를 바로 옮김
+        easeFov(me.camera, me.baseFov, tv.fx, dt);
+        me.follow(tv.pose, dt, v.follow !== false);
         renderer.setViewport(r.x, H - r.y - r.h, r.w, r.h);
         renderer.setScissor(r.x, H - r.y - r.h, r.w, r.h);
         renderer.render(scene, me.camera);
@@ -456,6 +476,69 @@ export function createScene(container) {
       renderer.setViewport(0, 0, innerWidth, innerHeight);
     },
   };
+}
+
+// 멀티 아이템 연출 (멀티 명세 7.2): 그림 글자 스프라이트
+//   천사 😇 = 아이템 부스터 동안 비행기 뒤에서 밀어 줌 / 사탄 😈 = 얼음(입김 💨 + 얼음 덩어리) · 저길보세요(삼지창 🔱으로 찌름)
+//   사탄은 맞는 순간 멀리서 actorArriveS초 동안 날아옴
+function makeActors(scene) {
+  const S = MU.actorSizeM;
+  const angel = makeEmojiSprite('😇', S), devil = makeEmojiSprite('😈', S);
+  const breath = makeEmojiSprite('💨', S * 0.7), fork = makeEmojiSprite('🔱', S * 0.8);
+  const ice = new THREE.Mesh(new THREE.IcosahedronGeometry(7, 1),
+    new THREE.MeshLambertMaterial({ color: 0xbfefff, transparent: true, opacity: 0.45, depthWrite: false, flatShading: true }));
+  ice.scale.set(1, 0.55, 1.15);
+  const all = [angel, devil, breath, fork, ice];
+  for (const o of all) { o.visible = false; scene.add(o); }
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3();
+  let time = 0, devilT = 0, lastDevil = null;
+  // 비행기 기준 위치 (앞 = -Z, 위 = +Y, 오른쪽 = +X) → 세계 좌표 (요만 따라감)
+  const at = (o, s, x, y, z) => {
+    e.set(0, s.heading, 0); q.setFromEuler(e);
+    p.set(x, y, z).applyQuaternion(q);
+    o.position.set(s.pos.x + p.x, s.pos.y + p.y, s.pos.z + p.z);
+  };
+  return {
+    update(s, fx, dt) {
+      time += dt;
+      const bob = Math.sin(time * 6) * 0.4;
+      angel.visible = !!fx?.angel;
+      if (angel.visible) at(angel, s, 0, 2.2 + bob, 8 + Math.sin(time * 12) * 0.6);   // 뒤에서 밀기 (앞뒤로 콩콩)
+      const d = fx?.devil ?? null;
+      if (d !== lastDevil) { lastDevil = d; devilT = 0; }
+      devilT += dt;
+      const arrive = Math.min(1, devilT / MU.actorArriveS), far = (1 - arrive) * 40;
+      devil.visible = !!d;
+      breath.visible = d === 'ice' && arrive >= 1;
+      fork.visible = d === 'turn';
+      ice.visible = !!fx?.ice;
+      if (d === 'ice') {
+        at(devil, s, -7 - far, 2.5 + bob, -6 - far * 0.5);       // 왼쪽 앞에서 입김
+        at(breath, s, -3.8, 1.6, -3.5);
+        breath.material.rotation = Math.sin(time * 10) * 0.2;
+      } else if (d === 'turn') {
+        at(devil, s, 6 + far, 1.5 + bob, -9 - far * 0.5);        // 오른쪽 앞에서 기수를 콕
+        at(fork, s, 4, 1, -7 + Math.sin(time * 14) * 0.5);
+      }
+      if (ice.visible) { ice.position.set(s.pos.x, s.pos.y, s.pos.z); ice.rotation.y = s.heading; }
+    },
+    dispose() {
+      for (const o of all) { scene.remove(o); o.geometry?.dispose(); o.material.map?.dispose(); o.material.dispose(); }
+    },
+  };
+}
+function makeEmojiSprite(ch, sizeM) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.font = '100px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(ch, 64, 70);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  s.scale.set(sizeM, sizeM, 1);
+  return s;
 }
 
 // 닉네임표 (멀티): 자리 색 바탕 글자. 화면에서 늘 같은 크기 (멀리 있어도 읽히게)

@@ -59,11 +59,14 @@ export function stepRun(run, flight, input, dt, now) {
 
   // 부스터/역부스터: 남은 시간은 실제로 비행한 시간만큼 줄어듦 (퀴즈·재개 대기 중엔 그대로)
   // 부스터는 하나마다 +boostBonusPerStack씩 더해짐 (여러 개 = 가중)
-  flight.speedMul = run.slow ? B.slowSpeedMul : boostMul(run.boosts.length);
-  flight.controlMul = run.slow ? B.slowControlMul : 1;
-  for (const b of run.boosts) b.remainS -= dt;
-  run.boosts = run.boosts.filter(b => b.remainS > 0);
-  if (run.slow && (run.slow.remainS -= dt) <= 0) run.slow = null;
+  // 멀티(run.manualFx)는 퀴즈 효과·아이템이 달라서 race.js가 speedMul·controlMul을 정해 둠
+  if (!run.manualFx) {
+    flight.speedMul = run.slow ? B.slowSpeedMul : boostMul(run.boosts.length);
+    flight.controlMul = run.slow ? B.slowControlMul : 1;
+    for (const b of run.boosts) b.remainS -= dt;
+    run.boosts = run.boosts.filter(b => b.remainS > 0);
+    if (run.slow && (run.slow.remainS -= dt) <= 0) run.slow = null;
+  }
 
   const prev = { ...flight.pos };
   const ev = stepFlight(flight, input, dt);

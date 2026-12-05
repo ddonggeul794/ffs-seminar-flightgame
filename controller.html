@@ -81,6 +81,8 @@
   </div>
 
   <div id="side">
+    <!-- 같이 하기 아이템 칸 3개 (멀티 명세 7.3): 누르면 바로 사용. 스로틀 반대편 가장자리 -->
+    <div id="items"><button data-i="0"></button><button data-i="1"></button><button data-i="2"></button></div>
     <button id="zeroBtn">영점<br>맞추기</button>
     <button id="restartBtn">다시<br>시작</button>
     <button id="leaveBtn">나가기</button>
@@ -101,6 +103,15 @@
   <div id="qResult"></div>
 </div>
 <div id="countdown"></div>
+<!-- 같이 하기: 아이템에 맞았을 때 잠깐 ("P2의 얼음!") -->
+<div id="hitToast"></div>
+<!-- 같이 하기: 도착·게임 오버 → "관전 모드로 전환" / 관전 중(화면 탭 = 다음 사람) / 레이스 결과 -->
+<div id="raceOver">
+  <div id="roTitle"></div>
+  <div id="roBody"></div>
+  <button id="spectateBtn">👀 관전 모드로 전환</button>
+  <div id="roHint"></div>
+</div>
 <!-- 다시 시작 확인: 비행 중 다시 시작을 누르면 뜸. 다시 시작 버튼을 한 번 더 = 실행, 다른 곳 터치 = 취소 -->
 <div id="restartConfirm"><div class="box">정말 다시 할까요?<br><small>오른쪽 <b>다시 시작</b>을 한 번 더 누르면 처음부터<br>다른 곳을 누르면 취소</small></div></div>
 

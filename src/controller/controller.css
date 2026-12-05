@@ -154,3 +154,33 @@ body.slotted #lobbyScreen { background: color-mix(in srgb, var(--slot) 35%, #101
 #lbReadyBtn small { font-weight: normal; font-size: 12px; opacity: .85; }
 #lbReadyBtn:disabled { opacity: .5; }
 #lbLeaveBtn { flex: 1; border-color: #ff6b6b !important; }
+
+/* ---- 같이 하기 레이스 (멀티 명세 6·7장) ---- */
+/* 아이템 칸 3개: 오른쪽 가장자리 위. 비어 있거나 못 쓸 때는 흐리게 */
+#items { display: none; }
+body.multi #items { display: grid; grid-template-rows: repeat(3, 1fr); gap: 8px; flex: 2.2; min-height: 0; }
+body.multi #side #items button { flex: none; min-height: 0; border-radius: 14px; border: 2px solid #f4c430; background: #2b2410;
+                                 font-size: 14px; font-weight: bold; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 2px 6px; }
+#items button .ic { font-size: 26px; line-height: 1; }
+body.multi #side #items button.empty { border-color: #3a4558; background: #141c2a; color: #5d6b82; font-weight: normal; }
+body.multi #side #items button.locked { opacity: .45; }
+body.multi #side #items button.pending { background: #f4c430; color: #222; }
+body.multi #side #zeroBtn { font-size: 15px; }
+
+#hitToast { display: none; position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 8; pointer-events: none;
+            background: rgba(160,20,40,.92); border-radius: 16px; padding: 10px 24px; font-size: 28px; font-weight: 900; white-space: nowrap;
+            box-shadow: 0 6px 20px #000a; }
+#hitToast.show { display: block; animation: qPop .35s ease-out; }
+#countdown .ice { color: #bfefff; }
+
+#raceOver { display: none; position: fixed; inset: 0; z-index: 5; background: rgba(8,14,26,.88);
+            flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 16px; }
+#raceOver.show { display: flex; }
+#raceOver.good { background: rgba(10,50,30,.9); }
+#raceOver.bad { background: rgba(60,10,14,.9); }
+#roTitle { font-size: 34px; font-weight: 900; }
+#roBody { font-size: 18px; line-height: 1.5; }
+#roBody big { display: block; font: bold 44px Consolas, monospace; }
+#spectateBtn { padding: 14px 34px; font-size: 20px; font-weight: bold; border-radius: 14px; border: 2px solid #7fb3ff; background: #1d2a40; touch-action: manipulation; }
+#spectateBtn.pressed { background: #3a6fd8; }
+#roHint { font-size: 14px; opacity: .8; }
