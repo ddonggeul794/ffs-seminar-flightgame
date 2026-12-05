@@ -200,3 +200,15 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 .swatch.active { box-shadow: 0 0 0 3px #222; }
 .planeDot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; box-shadow: 0 0 0 1px #999; }
 #modelList button { white-space: nowrap; font-size: 14px; }
+
+/* 회차 제목 */
+#setTitleText { font-weight: bold; color: #3a3a7a; margin: 4px 0 2px; }
+#setTitleText:empty { display: none; }
+#setSelect { max-width: 100%; }
+.hudTitle { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.setTitleCell { display: inline-block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.vSets { margin: 10px 0; padding: 10px 12px; background: #f4f6fb; border-radius: 8px; font-size: 14px; }
+.vSetTitle { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.vSetTitle > span:first-child { min-width: 90px; font-weight: bold; }
+.vSetTitle input { flex: 1; min-width: 200px; }
+.setTitleLine { margin-left: 10px; font-size: 14px; }

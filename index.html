@@ -129,6 +129,7 @@
         <button data-program="milk">밀크</button>
       </div>
       <div class="setRow">회차 <select id="setSelect"></select></div>
+      <div id="setTitleText"></div>
       <div id="programNote" class="dim"></div>
       <h2>목적지 <span class="dim">(출발은 항상 서울)</span></h2>
       <div id="destList"></div>
@@ -177,15 +178,15 @@
     <div id="tabAdmin" style="display:none">
       <h3 class="vH">구절 올리기</h3>
       <details class="note vHelp"><summary>올리는 형식 보기</summary>
-        <div><b># 프로그램 회차</b> 줄 아래에 한 줄에 구절 하나씩. 회차는 예배·세미나는 날짜 6자리, 밀크는 화수:<br>
-        <code># 예배 261202</code> · <code># 세미나 261130</code> · <code># 밀크 1화</code></div>
+        <div><b># 프로그램 회차 제목</b> 줄 아래에 한 줄에 구절 하나씩. 회차는 예배·세미나는 날짜 6자리, 밀크는 화수. 제목은 없어도 돼요:<br>
+        <code># 예배 261202</code> · <code># 세미나 261130 사랑의 하나님</code> · <code># 밀크1화_천국에 가는지 확인해보세요</code></div>
         <pre>장절 | 본문
 장절 | 본문 | 빈칸단어 | 오답1, 오답2, 오답3</pre>
         <div>· 빈칸 단어(선택)는 본문에 그대로 있는 낱말이어야 하고, 오답은 쉼표로 3개. 없으면 빈칸 문제로는 안 나와요<br>
         · 빈 줄은 무시해요. 규칙에 안 맞는 줄은 미리보기에 줄 번호와 이유가 나와요<br>
         · 본문은 표준킹제임스성경에서 직접 옮겨 주세요</div>
       </details>
-      <textarea id="vText" rows="7" placeholder="# 예배 261202&#10;요한복음 3:16 | 본문 ...&#10;로마서 8:28 | 본문 ... | 빈칸단어 | 오답1, 오답2, 오답3&#10;&#10;# 밀크 1화&#10;시편 23:1 | 본문 ..."></textarea>
+      <textarea id="vText" rows="7" placeholder="# 예배 261202 회차 제목&#10;요한복음 3:16 | 본문 ...&#10;로마서 8:28 | 본문 ... | 빈칸단어 | 오답1, 오답2, 오답3&#10;&#10;# 밀크 1화&#10;시편 23:1 | 본문 ..."></textarea>
       <div class="row">
         <label class="btn secondary">📄 파일 열기 (.txt/.md)<input type="file" id="vFile" accept=".txt,.md,text/plain,text/markdown" hidden></label>
         <button id="vSample" class="btn secondary">예시 넣기</button>

@@ -1,27 +1,36 @@
 // 운영자 구절 업로드 텍스트 해석 (명세 9장)
 //   # 예배 261202  /  # 세미나 261130  /  # 밀크 1화   ← 프로그램 + 회차 전환 (예배·세미나 = 날짜 YYMMDD, 밀크 = 화수)
+//   # 밀크1화_천국에 가는지 확인해보세요            ← 회차 뒤에 제목(선택). 띄어쓰기·_·-·: 로 구분, 붙여 써도 됨
 //   요한복음 3:16 | 본문          ← 장절 | 본문
 //   요한복음 3:16 | 본문 | 빈칸단어 | 오답1, 오답2, 오답3   ← B 유형(빈칸)용 확장 (선택)
 // 빈 줄은 무시. 형식이 깨진 줄(| 없음, 칸 수, 모르는 프로그램)은 errors에 줄 번호와 이유를 남김
 // 형식은 맞는데 내용이 틀린 줄(빈칸 단어가 본문에 없음 등)·중복 줄은 rows에 넣고 problem에 이유 → 미리보기 표에서 고칠 수 있게
 
-import { normalizeSet, setRule } from './verseSets.js';
+import { normalizeSet, setRule, isDateProgram } from './verseSets.js';
 
 export const PROGRAM_NAMES = { worship: '예배', seminar: '세미나', milk: '밀크' };
 const PROGRAM_BY_NAME = { 예배: 'worship', 세미나: 'seminar', 밀크: 'milk', worship: 'worship', seminar: 'seminar', milk: 'milk' };
 
-export const LIMITS = { referenceMax: 40, bodyMax: 400, wordMax: 30 };
+export const LIMITS = { referenceMax: 40, bodyMax: 400, wordMax: 30, titleMax: 60 };
 
-/** "# 예배 261202" 같은 제목 줄 → { program, setLabel, error } */
+const PROGRAM_RE = /^(예배|세미나|밀크|worship|seminar|milk)/i;
+
+/** "# 예배 261202 제목" 같은 제목 줄 → { program, setLabel, title, error }. title은 없으면 '' */
 export function parseHeading(text) {
-  const [name = '', ...rest] = String(text).replace(/^#+/, '').trim().split(/\s+/);
-  const program = PROGRAM_BY_NAME[name.toLowerCase()] ?? null;
-  if (!program) return { error: '모르는 프로그램 이름이에요 (# 예배 261202 / # 세미나 261202 / # 밀크 1화)' };
-  const raw = rest.join('');
-  if (!raw) return { error: `회차가 없어요 — 프로그램 뒤에 ${setRule(program)}를 적어 주세요 (예: # ${name} ${program === 'milk' ? '1화' : '261202'})` };
-  const setLabel = normalizeSet(program, raw);
-  if (!setLabel) return { error: `회차 "${raw}"를 알 수 없어요 — ${setRule(program)}` };
-  return { program, setLabel };
+  const t = String(text).replace(/^#+/, '').trim();
+  const pm = PROGRAM_RE.exec(t);
+  if (!pm) return { error: '모르는 프로그램 이름이에요 (# 예배 261202 / # 세미나 261202 / # 밀크 1화 제목)' };
+  const program = PROGRAM_BY_NAME[pm[1].toLowerCase()];
+  const name = PROGRAM_NAMES[program];
+  const rest = t.slice(pm[0].length);
+  // 회차: 예배·세미나 = 숫자 6자리, 밀크 = 숫자 + (화). 그 뒤는 제목
+  const sm = (isDateProgram(program) ? /^\s*(\d+)/ : /^\s*(\d+)\s*화?/).exec(rest);
+  if (!sm) return { error: `회차가 없어요 — 프로그램 뒤에 ${setRule(program)}를 적어 주세요 (예: # ${name} ${program === 'milk' ? '1화' : '261202'} 제목)` };
+  const setLabel = normalizeSet(program, sm[1]);
+  if (!setLabel) return { error: `회차 "${sm[1]}"를 알 수 없어요 — ${setRule(program)}` };
+  const title = rest.slice(sm[0].length).replace(/^[\s_\-–—:·|,.)\]]+/, '').trim();
+  if (title.length > LIMITS.titleMax) return { error: `회차 제목이 너무 길어요 (${LIMITS.titleMax}자까지, 지금 ${title.length}자)` };
+  return { program, setLabel, title };
 }
 
 /**
@@ -51,10 +60,11 @@ export const splitWords = text => String(text ?? '').split(/[,，、]/).map(s =>
 
 /**
  * 텍스트 전체 해석
- * 반환 { rows: [{ line, program, setLabel, reference, body, blankWord, blankWrong, problem }], errors: [{ line, text, reason }] }
+ * 반환 { rows: [{ line, program, setLabel, reference, body, blankWord, blankWrong, problem }], errors: [{ line, text, reason }],
+ *        sets: [{ program, setLabel, title }] (제목 줄에 나온 회차, 같은 회차가 또 나오면 제목이 있는 쪽) }
  */
 export function parseVerseText(text) {
-  const rows = [], errors = [];
+  const rows = [], errors = [], sets = new Map();
   const seen = new Map();   // "program|회차|장절" → 처음 나온 줄 번호 (같은 파일 안 중복 검사)
   let program = null, setLabel = null;
   const lines = String(text).replace(/^﻿/, '').split(/\r?\n/);
@@ -68,6 +78,10 @@ export function parseVerseText(text) {
       program = h.program ?? null;
       setLabel = h.setLabel ?? null;
       if (h.error) err(h.error);
+      else {
+        const key = h.program + '|' + h.setLabel;
+        if (!sets.has(key) || h.title) sets.set(key, { program: h.program, setLabel: h.setLabel, title: h.title });
+      }
       return;
     }
     if (!program) return err('위에 "# 예배 261202" 같은 프로그램·회차 줄이 먼저 있어야 해요');
@@ -90,5 +104,5 @@ export function parseVerseText(text) {
     if (!seen.has(key)) seen.set(key, line);
     rows.push({ line, ...v, problem });
   });
-  return { rows, errors };
+  return { rows, errors, sets: [...sets.values()] };
 }

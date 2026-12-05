@@ -10,7 +10,7 @@ let cache = null;          // 서버에서 읽은 출제 켜짐 구절 (게임�
 let loadError = null;
 
 // DB 줄 → 게임에서 쓰는 모양
-const toGame = r => ({ id: r.id, program: r.program, setLabel: r.set_label, reference: r.reference, body: r.body,
+const toGame = r => ({ id: r.id, program: r.program, setLabel: r.set_label, setTitle: r.set_title ?? '', reference: r.reference, body: r.body,
   blankWord: r.blank_word, blankWrong: r.blank_wrong, active: r.active });
 
 /** 게임용: 프로그램(+회차)의 출제 켜짐 구절. setLabel을 안 주면 프로그램 전체 */
@@ -19,13 +19,18 @@ export function activeVerses(program, setLabel) {
   return list.filter(v => v.program === program && v.active && (setLabel == null || v.setLabel === setLabel));
 }
 
-/** 게임용: 프로그램의 회차 목록 [{ label, count, usable }] (표시 순서) */
+/** 게임용: 프로그램의 회차 목록 [{ label, title, count, usable }] (표시 순서) */
 export function verseSets(program) {
   const all = activeVerses(program);
   return sortSets(program, all.map(v => v.setLabel)).map(label => {
-    const count = all.filter(v => v.setLabel === label).length;
-    return { label, count, usable: count >= gameplay.quiz.minVerses };
+    const inSet = all.filter(v => v.setLabel === label);
+    return { label, title: inSet.find(v => v.setTitle)?.setTitle ?? '', count: inSet.length, usable: inSet.length >= gameplay.quiz.minVerses };
   });
+}
+
+/** 회차 제목 (모르면 '') — 순위표·HUD 표시용 */
+export function verseSetTitle(program, label) {
+  return activeVerses(program, label).find(v => v.setTitle)?.setTitle ?? '';
 }
 
 /** 게임용: 기본 회차 (예배·세미나 = 오늘 이전 가장 최근 날짜, 밀크 = 1화). 고를 수 있는 회차가 없으면 null */
@@ -66,6 +71,15 @@ export async function saveVerses(list) {
   const { error } = await supabase.from('verses')
     .upsert(list.map(v => ({ ...toDb(v), updated_at: now })), { onConflict: 'program,set_label,reference' });   // 새 구절은 출제 켜짐(기본값), 덮어쓴 구절은 켜짐/꺼짐 그대로
   if (error) throw new Error(permissionText(error) ?? '저장 실패: ' + error.message);
+}
+
+/** 회차 제목 바꾸기: 그 회차의 모든 구절에 같은 제목 ('' = 지움) */
+export async function setSetTitle(program, setLabel, title) {
+  const { error } = await supabase.from('verses').update({ set_title: title || null }).eq('program', program).eq('set_label', setLabel);
+  if (error) {
+    if (/set_title/.test(error.message)) throw new Error('DB에 회차 제목 칸이 아직 없어요 — Supabase SQL Editor에서 supabase/migrations/0004_set_titles.sql을 실행해 주세요');
+    throw new Error(permissionText(error) ?? '회차 제목 저장 실패: ' + error.message);
+  }
 }
 
 /** 한 구절 고치기 (patch는 게임 모양 필드 일부 또는 { active }) */

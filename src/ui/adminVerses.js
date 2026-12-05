@@ -2,7 +2,7 @@
 // 회차: 예배·세미나 = 날짜(261202), 밀크 = 화(1화). 같은 장절도 회차가 다르면 따로 저장
 // 이 화면은 사용자가 누를 때만 다시 그림 (주기적으로 다시 그리면 입력 중인 칸이 사라짐)
 import { parseVerseText, verseProblem, splitWords, PROGRAM_NAMES, LIMITS } from '../quiz/parseVerses.js';
-import { fetchAllVerses, saveVerses, updateVerse, deleteVerse } from '../supabase/verses.js';
+import { fetchAllVerses, saveVerses, updateVerse, deleteVerse, setSetTitle } from '../supabase/verses.js';
 import { normalizeSet, setName, sortSets, defaultSet, isDateProgram } from '../quiz/verseSets.js';
 import gameplay from '../../config/gameplay.json';
 
@@ -11,11 +11,11 @@ const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const progOptions = sel => Object.entries(PROGRAM_NAMES)
   .map(([k, n]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${n}</option>`).join('');
 
-export const SAMPLE_TEXT = `# 세미나 261202
+export const SAMPLE_TEXT = `# 세미나 261202 사랑의 하나님
 요한복음 3:16 | 하나님께서 세상을 ... 자신의 독생자를 주셨으니 ... | 독생자를 | 천사를, 선지자를, 율법을
 로마서 8:28 | 또 우리가 알거니와 ...
 
-# 밀크 1화
+# 밀크1화_천국에 가는지 확인해보세요
 시편 23:1 | 주는 나의 목자시니 내게 부족함이 없으리로다`;
 
 /** onChanged: 구절이 바뀐 뒤 (게임용 구절 다시 읽기) */
@@ -23,7 +23,7 @@ export function createAdminVerses({ onChanged }) {
   const $ = id => document.getElementById(id);
   const textEl = $('vText'), previewEl = $('vPreview'), listEl = $('vList'), msgEl = $('vMsg');
   let all = [];                 // 서버의 모든 구절 (DB 모양)
-  let preview = null;           // { rows: [{ program, reference, body, blankWord, blankWrong, overwrite }], errors }
+  let preview = null;           // { rows: [{ program, reference, body, blankWord, blankWrong, overwrite }], errors, sets: [{ program, setLabel, title }] }
   let listProgram = 'seminar';
   const listSets = {};          // 프로그램마다 목록에서 보고 있는 회차 ('' = 전체)
   let editingId = null;
@@ -31,6 +31,9 @@ export function createAdminVerses({ onChanged }) {
   const say = (t, cls = '') => { msgEl.textContent = t; msgEl.className = 'status ' + cls; };
   const existing = r => all.find(v => v.program === r.program && v.set_label === r.setLabel && v.reference === r.reference);
   const setInput = raw => String(raw ?? '').trim();
+  // 서버에 저장된 회차 제목 (그 회차 구절 중 제목이 있는 것)
+  const savedTitle = (program, label) => all.find(v => v.program === program && v.set_label === label && v.set_title)?.set_title ?? '';
+  const setText = (program, label, title) => `${PROGRAM_NAMES[program]} ${setName(program, label)}` + (title ? ` · ${title}` : '');
   // 회차 칸 입력 → 저장용 ('1화' → '1'). 잘못된 글자는 그대로 두어 오류로 보이게
   const readSet = (program, raw) => normalizeSet(program, raw) ?? setInput(raw);
 
@@ -45,8 +48,8 @@ export function createAdminVerses({ onChanged }) {
   };
   $('vSample').onclick = () => { if (!textEl.value.trim() || confirm('입력 칸을 예시로 바꿀까요?')) textEl.value = SAMPLE_TEXT; };
   $('vParse').onclick = () => {
-    const { rows, errors } = parseVerseText(textEl.value);
-    preview = { rows: rows.map(r => ({ ...r, overwrite: false })), errors };
+    const { rows, errors, sets } = parseVerseText(textEl.value);
+    preview = { rows: rows.map(r => ({ ...r, overwrite: false })), errors, sets };
     renderPreview();
     say(rows.length || errors.length ? '' : '입력된 구절이 없어요', rows.length || errors.length ? '' : 'bad');
   };
@@ -71,6 +74,16 @@ export function createAdminVerses({ onChanged }) {
       html += `<div class="vErrors"><b>형식이 맞지 않아 표에 못 넣은 줄 ${errors.length}개</b> (위 입력 칸에서 고쳐 다시 미리보기 하거나, 표에서 "+ 줄 추가"로 직접 넣으세요)<ul>${
         errors.map(e => `<li><b>${e.line}번째 줄</b>: ${esc(e.reason)}<br><span class="dim">${esc(e.text.slice(0, 80))}</span></li>`).join('')}</ul></div>`;
     }
+    // 회차 제목: 제목 줄에서 읽은 것. 여기서 고칠 수 있음. 비워 두면 서버에 있던 제목 그대로
+    if (preview.sets.length) {
+      html += `<div class="vSets"><b>회차 제목</b> <span class="dim">(플레이할 때 회차를 고르면서 보여요. 비워 두면 원래 제목 그대로)</span>${
+        preview.sets.map((t, i) => {
+          const old = savedTitle(t.program, t.setLabel);
+          return `<div class="vSetTitle"><span>${esc(PROGRAM_NAMES[t.program])} ${esc(setName(t.program, t.setLabel))}</span>
+            <input data-set="${i}" value="${esc(t.title)}" maxlength="${LIMITS.titleMax}" placeholder="${old ? esc(old) : '제목 없음'}">
+            ${old && t.title && old !== t.title ? `<span class="dim">원래: ${esc(old)}</span>` : ''}</div>`;
+        }).join('')}</div>`;
+    }
     html += `<table class="vTable"><tr><th>상태</th><th>프로그램</th><th>회차</th><th>장절</th><th>본문</th><th>빈칸 단어</th><th>빈칸 오답 (쉼표로 3개)</th><th></th></tr>${
       rows.map((r, i) => {
         const st = rowState(r);
@@ -92,6 +105,7 @@ export function createAdminVerses({ onChanged }) {
 
   // 표의 칸을 고치면 그 줄 상태만 다시 계산 (표 전체를 다시 그리면 입력 중인 칸의 커서가 사라짐)
   previewEl.addEventListener('input', e => {
+    if (e.target.dataset.set != null) { preview.sets[+e.target.dataset.set].title = e.target.value.trim(); return; }
     const tr = e.target.closest('tr[data-i]'), k = e.target.dataset.k;
     if (!tr || !k) return;
     const r = preview.rows[+tr.dataset.i];
@@ -144,7 +158,14 @@ export function createAdminVerses({ onChanged }) {
     say('저장 중...');
     try {
       await saveVerses(list);
-      say(`${list.length}개 저장했어요`, 'ok');
+      // 회차 제목: 이번에 저장한 회차 중 제목을 적은 것만 (그 회차 구절 전부에 같은 제목)
+      const saved = new Set(list.map(r => r.program + '|' + r.setLabel));
+      let titleErr = null;
+      for (const t of preview.sets) {
+        if (!t.title || !saved.has(t.program + '|' + t.setLabel)) continue;
+        try { await setSetTitle(t.program, t.setLabel, t.title); } catch (err) { titleErr = err.message; }
+      }
+      say(`${list.length}개 저장했어요` + (titleErr ? ` — 하지만 ${titleErr}` : ''), titleErr ? 'bad' : 'ok');
       preview = null;
       textEl.value = '';
       renderPreview();
@@ -187,9 +208,13 @@ export function createAdminVerses({ onChanged }) {
     }
     const cur = listSets[listProgram];
     if (!inProg.length) { listEl.innerHTML = '<div class="empty">아직 구절이 없어요. 위에서 올려 주세요</div>'; return; }
-    let html = `<div class="setRow">회차 <select data-act="pickSet">${labels.map(l =>
-      `<option value="${esc(l)}"${l === cur ? ' selected' : ''}>${esc(setName(listProgram, l))} · 출제 ${count(l, true)}/${count(l)}</option>`).join('')}
-      <option value=""${cur === '' ? ' selected' : ''}>전체 회차</option></select></div>`;
+    let html = `<div class="setRow">회차 <select data-act="pickSet">${labels.map(l => {
+      const t = savedTitle(listProgram, l);
+      return `<option value="${esc(l)}"${l === cur ? ' selected' : ''}>${esc(setName(listProgram, l))}${t ? ' · ' + esc(t) : ''} · 출제 ${count(l, true)}/${count(l)}</option>`;
+    }).join('')}
+      <option value=""${cur === '' ? ' selected' : ''}>전체 회차</option></select>
+      ${cur !== '' ? `<span class="setTitleLine">제목: <b>${esc(savedTitle(listProgram, cur)) || '<span class="dim">없음</span>'}</b>
+        <button class="link" data-act="editTitle">제목 바꾸기</button></span>` : ''}</div>`;
     const rows = cur === '' ? inProg : inProg.filter(v => v.set_label === cur);
     if (cur !== '' && count(cur, true) < MIN) {
       html += `<div class="vWarn">이 회차는 출제 켜진 구절이 ${count(cur, true)}개라 플레이할 때 고를 수 없어요 (${MIN}개 이상 필요)</div>`;
@@ -200,7 +225,7 @@ export function createAdminVerses({ onChanged }) {
   }
   const viewRow = (v, showSet) => `<tr data-id="${v.id}" class="${v.active ? '' : 'off'}">
     <td><input type="checkbox" data-act="toggle"${v.active ? ' checked' : ''} title="출제 켜기/끄기"></td>
-    ${showSet ? `<td>${esc(setName(v.program, v.set_label))}</td>` : ''}
+    ${showSet ? `<td>${esc(setName(v.program, v.set_label))}${v.set_title ? `<br><span class="dim">${esc(v.set_title)}</span>` : ''}</td>` : ''}
     <td>${esc(v.reference)}</td><td class="body">${esc(v.body)}</td>
     <td>${v.blank_word ? `${esc(v.blank_word)}<br><span class="dim">✕ ${esc(v.blank_wrong?.join(', '))}</span>` : '<span class="dim">-</span>'}</td>
     <td class="acts"><button class="link" data-act="edit">고치기</button> <button class="link danger" data-act="del">삭제</button></td></tr>`;
@@ -221,6 +246,17 @@ export function createAdminVerses({ onChanged }) {
   });
 
   listEl.addEventListener('click', async e => {
+    if (e.target.dataset.act === 'editTitle') {
+      const label = listSets[listProgram], old = savedTitle(listProgram, label);
+      const t = prompt(`${setText(listProgram, label)} 회차 제목 (${LIMITS.titleMax}자까지, 비우면 제목 없음)`, old);
+      if (t == null) return;
+      try {
+        await setSetTitle(listProgram, label, t.trim().slice(0, LIMITS.titleMax));
+        say('회차 제목을 바꿨어요', 'ok');
+        await refreshList(); onChanged();
+      } catch (err) { say(err.message, 'bad'); }
+      return;
+    }
     const act = e.target.dataset.act, tr = e.target.closest('tr[data-id]');
     if (!act || !tr || act === 'pickSet') return;
     const v = all.find(x => x.id === tr.dataset.id);

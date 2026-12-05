@@ -2,6 +2,7 @@
 import { destinations, isOpen } from '../game/world.js';
 import { fetchLeaderboard, fetchMyRuns } from '../supabase/records.js';
 import { setName } from '../quiz/verseSets.js';
+import { verseSetTitle } from '../supabase/verses.js';
 import { modelName, colorName } from '../game/planeModels.js';
 
 const PROGRAMS = { worship: '예배', seminar: '세미나', milk: '밀크' };
@@ -25,7 +26,12 @@ export function createRanking({ fmtTime }) {
   const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const date = iso => new Date(iso).toLocaleDateString('ko-KR', { year: '2-digit', month: 'numeric', day: 'numeric' });
   const routeName = id => destinations.find(d => d.id === id)?.name ?? id;
-  const setText = r => r.verse_set ? setName(r.program, r.verse_set) : '-';
+  // 회차 칸: "1화" + 제목(알면, 길면 잘라서 — 전체는 마우스를 올리면)
+  const setText = r => {
+    if (!r.verse_set) return '-';
+    const t = verseSetTitle(r.program, r.verse_set);
+    return setName(r.program, r.verse_set) + (t ? `<br><span class="dim setTitleCell" title="${esc(t)}">${esc(t)}</span>` : '');
+  };
   // 비행기 칸: 색 점 + 기체 이름. 목록에 없는 값(옛 기록·이상한 값)은 "기본"
   const planeText = r => {
     const c = colorName(r.plane_color) ? r.plane_color : null;

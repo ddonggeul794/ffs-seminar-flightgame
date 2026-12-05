@@ -4,7 +4,7 @@ import { createScene } from './game/scene.js';
 import { createFlightState, maxSpeedAt } from './game/flight.js';
 import { createRun, startRun, stepRun, elapsedMs, rawElapsedMs, destinationOf, recordQuizAnswer, startQuizEffect, boostMul, boostCountAfterCorrect, pauseTimer, resumeTimer } from './game/run.js';
 import { ringsWithin } from './game/rings.js';
-import { activeVerses, loadVerses, versesLoading, versesError, verseSets, defaultVerseSet } from './supabase/verses.js';
+import { activeVerses, loadVerses, versesLoading, versesError, verseSets, defaultVerseSet, verseSetTitle } from './supabase/verses.js';
 import { setName } from './quiz/verseSets.js';
 import { createAdminVerses } from './ui/adminVerses.js';
 import { createQuizDeck, canQuiz } from './quiz/quiz.js';
@@ -323,9 +323,11 @@ function drawHUD(input, now) {
       : `<div class="dim">지연 ${phone.rtt ?? '--'} ms${phone.sensorOk ? '' : ' · ⚠ 폰 센서 없음'}</div>`;
   }
   const best = getBest(run.destId, run.program);
+  const setTitle = verseSetTitle(run.program, run.verseSet);
   const vs = flight.vy;
   hud.innerHTML = `
     <div>${PROGRAMS[run.program]} ${setName(run.program, run.verseSet)} · 서울 → <b>${dest.name}</b></div>
+    ${setTitle ? `<div class="dim hudTitle">${escapeHtml(setTitle)}</div>` : ''}
     <div class="dim">목표 ${fmtTime(dest.targetTimeSec * 1000, false)} · 내 최고 ${best ? fmtTime(best) : '없음'}</div>
     <div>속도: <b>${(flight.speed * 3.6).toFixed(0)}</b> km/h
       <span class="dim">/ 이 고도 최고 ${(maxSpeedAt(flight.pos.y - F.planeGroundYM) * flight.speedMul * 3.6).toFixed(0)}</span></div>
@@ -645,14 +647,17 @@ function renderSetSelect() {
   let cur = choice.sets[choice.program];
   if (!sets.some(s => s.label === cur && s.usable)) cur = choice.sets[choice.program] = def;   // 없어졌거나 4개 미만이 되면 기본으로
   const sel = $('setSelect');
-  const key = choice.program + '|' + def + '|' + sets.map(s => s.label + ':' + s.count).join(',');
+  const key = choice.program + '|' + def + '|' + sets.map(s => s.label + ':' + s.count + ':' + s.title).join(',');
   if (key !== setSelectKey) {
     setSelectKey = key;
-    sel.innerHTML = sets.map(s => `<option value="${s.label}"${s.usable ? '' : ' disabled'}>${setName(choice.program, s.label)} · ${s.count}구절${
+    sel.innerHTML = sets.map(s => `<option value="${s.label}"${s.usable ? '' : ' disabled'}>${setName(choice.program, s.label)}${s.title ? ' · ' + escapeHtml(s.title) : ''} · ${s.count}구절${
       s.label === def ? ' (기본)' : ''}${s.usable ? '' : ` — ${QZ.minVerses}개 미만`}</option>`).join('') || '<option value="">올린 회차가 없어요</option>';
   }
   if (cur && sel.value !== cur) sel.value = cur;
   sel.disabled = !cur;
+  // 고른 회차 제목을 크게 (목록 글자는 잘릴 수 있어서)
+  const title = cur ? sets.find(s => s.label === cur)?.title ?? '' : '';
+  if ($('setTitleText').textContent !== title) $('setTitleText').textContent = title;
   return cur ?? null;
 }
 $('nextBtn').onclick = () => { step = 2; updateSetupUI(); };
