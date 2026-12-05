@@ -280,13 +280,14 @@ $('startBtn').onclick = async () => {
   connect();
 };
 
-// 버튼을 누른 순간 불러야 하는 것들: 전체화면 → 가로 고정 → 센서 → 화면 꺼짐 방지 (같이 하기는 참가 버튼에서)
+// 버튼을 누른 순간 불러야 하는 것들: 센서 권한(iOS) → 전체화면 → 가로 고정 → 센서 시작 → 화면 꺼짐 방지 (같이 하기는 참가 버튼에서)
+// 어느 단계가 실패해도 센서 시작·연결은 계속함 (아이폰은 전체화면·가로 고정이 없음)
 async function prepareDevice() {
-  await enterFullscreenLandscape();
-  // iOS 사파리는 센서 권한을 따로 물어야 함 (안드로이드 크롬에는 이 함수가 없음)
+  // iOS 사파리는 센서 권한을 따로 물어야 하고, 버튼을 누른 그 순간(다른 await 전)에 물어야 허락 창이 뜸. 안드로이드 크롬에는 이 함수가 없음
   if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
     try { await DeviceOrientationEvent.requestPermission(); } catch {}
   }
+  try { await enterFullscreenLandscape(); } catch {}
   if (!state.started) {
     tilt.start();
     state.started = true;
@@ -302,8 +303,10 @@ async function prepareDevice() {
 const settleWithin = (promise, ms) => Promise.race([promise.then(() => 'ok', () => 'fail'), new Promise(r => setTimeout(() => r('timeout'), ms))]);
 async function enterFullscreenLandscape() {
   document.activeElement?.blur?.();   // 키보드가 떠 있으면 닫기
-  if (!document.fullscreenElement) await settleWithin(document.documentElement.requestFullscreen({ navigationUI: 'hide' }), 1500);
-  const r = screen.orientation?.lock ? await settleWithin(screen.orientation.lock('landscape'), 1500) : 'fail';   // 전체화면일 때만 허용됨
+  // 아이폰 사파리는 requestFullscreen이 없음 (아이패드는 있음) → 건너뜀
+  const fs = document.documentElement.requestFullscreen;
+  if (fs && !document.fullscreenElement) await settleWithin(Promise.resolve().then(() => fs.call(document.documentElement, { navigationUI: 'hide' })), 1500);
+  const r = screen.orientation?.lock ? await settleWithin(Promise.resolve().then(() => screen.orientation.lock('landscape')), 1500) : 'fail';   // 전체화면일 때만 허용됨. 아이폰은 없음
   if (r === 'fail') warnText = '가로 고정 실패 — 폰의 자동 회전을 켜고 가로로 쥐세요';
 }
 

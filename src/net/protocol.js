@@ -12,7 +12,7 @@
 // 같이 하기 (멀티 명세 11장, MultiRoom.js / controller/lobby.js). 방 QR = controller.html?room=코드&multi=1
 //   폰 → PC  { t: 'join', v, userId, nickname, plane: { model, color }, ready }   명세의 join에 plane·ready 추가 (재접속 때 한 번에 복구)
 //            { t: 'plane', model, color } / { t: 'ready', ready } / { t: 'leave' }   plane·ready는 1초마다 다시 보냄
-//   PC → 폰  { t: 'welcome', slot, color, colorName } / { t: 'lobby', players: [{ slot, nickname, ready, online, model, color }], course }
+//   PC → 폰  { t: 'welcome', slot, color, colorName }  (로비에서 앞사람이 나가 한 칸 당겨질 때도 새 자리로 다시 옴) / { t: 'lobby', players: [{ slot, nickname, ready, online, model, color }], course }
 //            { t: 'full', reason: 'full' | 'started' }   started = 레이스 중이라 다음 판에
 //            { t: 'hello', v, multi: true }  싱글 화면에서 멀티 방 코드를 쳐서 hello를 보낸 폰 → 멀티 화면으로 다시 열라고
 //            { t: 'closed' } PC가 방을 닫음 / { t: 'kicked' } PC가 자리를 비움 / { t: 'replaced' } 같은 사람이 다른 화면으로 들어옴 / { t: 'left' } 나가기 확인

@@ -1,7 +1,9 @@
 // 멀티플레이 방 (PC 쪽, 멀티 명세 4장·11장): PeerJS 방 하나에 폰 연결을 최대 4개 받아 P1~P4 자리에 앉힘
-// - 들어온 순서대로 빈 자리(P1→P4). 같은 userId가 다시 들어오면 원래 자리를 돌려줌 (재접속)
-// - 폰이 "나가기"를 누르면 자리가 빔. 그냥 끊기면(화면 꺼짐 등) 자리는 그대로 두고 "연결 끊김" 표시
-//   → 다시 접속하면 같은 자리. 안 돌아오면 PC에서 마우스로 "비우기"
+// - 들어온 순서대로 빈 자리(P1→P4)
+// - 로비에서는 빈칸이 없음 (2026-12-05 사용자 요청): "나가기", 연결 끊김(연결 닫힘 또는 offlineAfterMs 동안 메시지 없음) 모두
+//   그 자리가 빠지고 뒷사람들이 한 칸씩 앞으로 (P1이 빠지면 P2→P1, P3→P2 …). 당겨진 폰에는 새 자리로 welcome을 다시 보냄
+//   끊겼던 폰이 다시 들어오면 맨 뒤 빈자리 (닉네임·비행기는 폰에 저장돼 있어 그대로)
+// - 레이스가 시작된 뒤(locked)에는 자리 = 활주로·화면 칸이라 당기지 않음: 끊긴 자리는 "연결 끊김"으로 지키고, 같은 userId가 돌아오면 그 자리
 // - 자리마다 조종 입력(RemoteInput)이 하나씩 있음 (M2부터 비행에 씀)
 // - 채널이 reliable:false라 로비 상태(lobby·state)는 주기적으로 다시 보내고, 폰도 plane·ready를 주기적으로 다시 보냄
 import Peer from 'peerjs';
@@ -95,7 +97,9 @@ export class MultiRoom {
     conn.on('data', msg => this._handle(conn, msg));
     conn.on('close', () => {
       const s = this.slotOfConn(conn);
-      if (s) { s.conn = null; this.onChange(); }   // 자리는 그대로 (재접속 대기)
+      if (!s) return;
+      if (this.locked) { s.conn = null; this.onChange(); }   // 레이스 중: 자리는 그대로 (재접속 대기)
+      else this._free(s, false);                             // 로비: 자리를 빼고 뒷사람을 당김
     });
     conn.on('error', () => {});
   }
@@ -165,7 +169,27 @@ export class MultiRoom {
     if (notify) sendTo(s.conn, { t: 'kicked' });
     Object.assign(s, blankSlot(s.slot));   // 자리 객체는 그대로 두고 내용만 처음으로 (입력도 새것)
     s.input.slot = s;
+    this._compact();
     this._changed();
+  }
+
+  /**
+   * 로비에서 빈칸 없애기: 앉아 있는 사람들을 순서 그대로 P1부터 다시 앉힘. 자리 번호·색은 칸에 붙어 있고 사람이 옮겨 감
+   * 레이스가 시작된 뒤(locked)에는 자리 = 활주로·화면 칸이라 당기지 않음
+   */
+  _compact() {
+    if (this.locked) return;
+    const people = this.slots.filter(s => s.userId).map(s => ({
+      from: s.slot, userId: s.userId, nickname: s.nickname, plane: s.plane, ready: s.ready, conn: s.conn, lastMsgAt: s.lastMsgAt, input: s.input,
+    }));
+    this.slots.forEach((s, i) => {
+      const p = people[i];
+      if (!p) { if (s.userId) Object.assign(s, blankSlot(s.slot)); s.input.slot = s; return; }
+      const { from, ...data } = p;
+      Object.assign(s, data);
+      s.input.slot = s;
+      if (from !== s.slot) sendTo(s.conn, { t: 'welcome', slot: s.slot, color: s.color, colorName: s.colorName });   // 폰 화면의 자리·색 바꾸기
+    });
   }
 
   /** PC 마우스로 자리 비우기 (끊긴 채 돌아오지 않는 사람) */
@@ -199,8 +223,18 @@ export class MultiRoom {
 
   // 주기적으로: 로비 상태·단계 다시 보내기 (메시지가 빠질 수 있음), 끊김 표시 갱신
   _tick() {
+    // 로비: 연결이 닫히지 않았어도 offlineAfterMs 동안 아무 메시지가 없으면 끊긴 것으로 보고 자리를 뺌
+    if (!this.locked) {
+      for (const s of this.slots) {
+        if (s.userId && !this.isOnline(s)) { const c = s.conn; this._free(s, false); c?.close(); }
+      }
+    }
     this._broadcastLobby();
-    for (const s of this.slots) sendTo(s.conn, { t: 'state', phase: this.phase });
+    for (const s of this.slots) {
+      if (!s.conn) continue;
+      sendTo(s.conn, { t: 'welcome', slot: s.slot, color: s.color, colorName: s.colorName });   // 자리 당기기 welcome이 빠졌을 수 있음
+      sendTo(s.conn, { t: 'state', phase: this.phase });
+    }
     this.onChange();
   }
 

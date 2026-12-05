@@ -182,13 +182,17 @@ export function createPhoneLobby({ code, prepareDevice, connect, disconnect, sen
     /** PC 메시지 중 멀티 것. 처리했으면 true */
     handle(msg) {
       switch (msg.t) {
-        case 'welcome':
+        case 'welcome': {
+          // 처음 자리를 받을 때뿐 아니라, 앞사람이 나가서 한 칸 당겨질 때도 옴 (자리·색만 바뀜)
+          const first = !st.welcome;
+          if (!first && st.welcome.slot === msg.slot) return true;   // PC가 1초마다 다시 보내는 같은 자리
           st.welcome = { slot: msg.slot, color: msg.color, colorName: msg.colorName };
           document.body.style.setProperty('--slot', msg.color);   // 폰 배경도 자리 색
           document.body.classList.add('slotted');
-          navigator.vibrate?.(60);
+          if (first) navigator.vibrate?.(60);
           sendState();
           return true;
+        }
         case 'lobby':
           if (Array.isArray(msg.players)) st.players = msg.players;
           return true;
