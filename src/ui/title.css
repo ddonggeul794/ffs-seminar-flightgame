@@ -115,7 +115,7 @@
 .tsSub::before { right: calc(100% + var(--u) * .8); transform: skewY(-12deg); }
 .tsSub::after  { left: calc(100% + var(--u) * .8); transform: skewY(12deg); }
 
-/* ---- 버튼: 싱글플레이(주황) · 멀티플레이(파랑) · 순위(위 오른쪽, 초록). 모양은 같고 색만 --hi/--mid/--lo/--edge로 ---- */
+/* ---- 버튼: 싱글플레이(주황) · 멀티플레이(파랑) · 순위(위 오른쪽, 노랑 + 트로피). 모양은 같고 색만 --hi/--mid/--lo/--edge로 ---- */
 .tsBtns { margin-top: auto; display: flex; gap: calc(var(--u) * 3); }
 .tsBtn {
   --hi: #ffb347; --mid: #ff8a1f; --lo: #ef620c; --edge: #5e260a;
@@ -135,11 +135,13 @@
 }
 .tsMulti { --hi: #7fd0ff; --mid: #3a9bff; --lo: #1f6fe0; --edge: #12306b; -webkit-text-stroke-color: #12306b; }
 .tsRank {
-  --hi: #a6ec5f; --mid: #6cc93f; --lo: #2fa834; --edge: #1d4d12; -webkit-text-stroke-color: #1d4d12;
+  --hi: #fff27a; --mid: #ffd23a; --lo: #f5a800; --edge: #6b4300;
   position: absolute; top: calc(var(--u) * 2.2); right: calc(var(--u) * 2.6);
-  font-size: calc(var(--u) * 2.6); padding: calc(var(--u) * 1) calc(var(--u) * 2.8) calc(var(--u) * 1.2);
+  display: inline-flex; align-items: center; gap: calc(var(--u) * .8);
+  font-size: calc(var(--u) * 2.6); padding: calc(var(--u) * .9) calc(var(--u) * 2.6) calc(var(--u) * 1.1) calc(var(--u) * 2);
   -webkit-text-stroke-width: calc(var(--u) * .55);
 }
+.tsTrophy { width: calc(var(--u) * 3.4); height: calc(var(--u) * 3.4); flex: none; filter: drop-shadow(0 calc(var(--u) * .25) 0 var(--brownDeep)); }
 .tsBtn:hover { transform: translateY(calc(var(--u) * -.2)) scale(1.03); filter: brightness(1.07); }
 .tsBtn:active {
   transform: translateY(calc(var(--u) * .45)) scale(.99); filter: brightness(.97);

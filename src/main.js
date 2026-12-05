@@ -593,15 +593,19 @@ function updateSetupUI() {
 // 메인 화면 탭 (명세 11장) + 로그인한 사용자 줄
 // ---------------------------------------------------------------------
 let tab = 'fly';
-const TAB_SECTIONS = { fly: 'tabFly', design: 'tabDesign', admin: 'tabAdmin' };
-const ranking = createRanking({ fmtTime });
+const TAB_SECTIONS = { fly: 'tabFly', design: 'tabDesign', admin: 'tabAdmin', records: 'tabRecords' };
+const ADMIN_TABS = ['admin', 'records'];   // 운영자에게만 보이는 탭 (구절 관리, 기록 관리)
+// 순위는 두 곳: 처음 화면 "순위"(보기만) / 메인 메뉴 "기록 관리" 탭(운영자, 삭제) — 2026-12-05 사용자 요청
+const ranking = createRanking({ fmtTime, root: $('rankSingle') });
+const recordsAdmin = createRanking({ fmtTime, root: $('recordsAdmin'), editable: true, showMine: false });
 function showTab(name) {
-  if (name === 'admin' && !account.isAdmin) name = 'fly';
+  if (ADMIN_TABS.includes(name) && !account.isAdmin) name = 'fly';
   tab = name;
   for (const [k, id] of Object.entries(TAB_SECTIONS)) $(id).style.display = k === tab ? '' : 'none';
-  document.querySelector('#setup > .panel').classList.toggle('wide', tab === 'admin');
+  document.querySelector('#setup > .panel').classList.toggle('wide', ADMIN_TABS.includes(tab));
   for (const b of document.querySelectorAll('#mainTabs [data-tab]')) b.classList.toggle('active', b.dataset.tab === tab);
   if (tab === 'admin') adminVerses.show();
+  if (tab === 'records') recordsAdmin.show(choice.program, choice.dest);
   if (tab === 'design') designTab.show(); else designTab.hide();
 }
 const designTab = createDesignTab({ onChange: d => view.setPlane(d.model, d.color) });
@@ -620,7 +624,8 @@ function renderUserBar() {
   $('nickBtn').style.display = p && !p.is_guest ? '' : 'none';
   $('logoutBtn').style.display = p ? '' : 'none';
   $('adminTabBtn').style.display = account.isAdmin ? '' : 'none';
-  if (tab === 'admin' && !account.isAdmin) showTab('fly');
+  $('recordsTabBtn').style.display = account.isAdmin ? '' : 'none';
+  if (ADMIN_TABS.includes(tab) && !account.isAdmin) showTab('fly');
 }
 $('nickBtn').onclick = async () => {
   const nick = prompt('새 닉네임 (순위에 표시, 20자까지)', account.profile?.nickname ?? '')?.trim();
@@ -637,7 +642,7 @@ const login = createLogin();
 account.onChange = async () => {
   if (account.user) { login.hide(); adoptLocalDesign(); updateSetupUI(); await Promise.all([loadMyBests(), loadVerses()]); }   // 이름 줄은 바로, 최고 기록·구절은 읽어 온 뒤
   else login.show();
-  if (tab === 'admin' && !account.isAdmin) showTab('fly');   // 운영자가 아닌 계정으로 바뀌면 관리 화면 닫기
+  if (ADMIN_TABS.includes(tab) && !account.isAdmin) showTab('fly');   // 운영자가 아닌 계정으로 바뀌면 관리 화면 닫기
   if (tab === 'design') designTab.refresh();
   if (!runInProgress()) { const d = getDesign(); view.setPlane(d.model, d.color); }   // 계정마다 저장된 비행기
   updateSetupUI();
@@ -745,8 +750,18 @@ function closeLobby() {
 // 기록 순위: 처음 화면의 "순위" 버튼으로 타이틀 위에 열림 (로그인 없이 순위표, 로그인했으면 내 기록 전체도)
 function openRank() {
   $('rankScreen').classList.remove('hidden');
-  ranking.show(choice.program, choice.dest);
+  showRankMode(rankMode);
 }
+// 싱글플레이 순위 / 멀티플레이 게임 기록 (멀티 기록은 M4에서 저장이 생기면 채움)
+let rankMode = 'single';
+function showRankMode(m) {
+  rankMode = m;
+  for (const b of document.querySelectorAll('#rankMode [data-mode]')) b.classList.toggle('active', b.dataset.mode === m);
+  $('rankSingle').style.display = m === 'single' ? '' : 'none';
+  $('rankMulti').style.display = m === 'multi' ? '' : 'none';
+  if (m === 'single') ranking.show(choice.program, choice.dest);
+}
+for (const b of document.querySelectorAll('#rankMode [data-mode]')) b.onclick = () => showRankMode(b.dataset.mode);
 function closeRank() { $('rankScreen').classList.add('hidden'); }
 
 // 처음 화면으로 (로그인·메인 메뉴·로비·순위 어디서든). 로비면 방을 닫음. 싱글 메뉴·비행 상태는 그대로 두고 덮기만

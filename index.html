@@ -13,7 +13,13 @@
 
 <!-- 타이틀(처음) 화면: 싱글플레이 → 로그인 → 메인 / 멀티플레이 → 로그인 없이 로비 / 위 오른쪽 순위. 배지 순환은 src/ui/titleScreen.js -->
 <div id="titleScreen" class="hidden">
-  <button id="tsRank" class="tsBtn tsRank" type="button">순위</button>
+  <button id="tsRank" class="tsBtn tsRank" type="button">
+    <svg class="tsTrophy" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#4f2810" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M18 13H9c0 9 4 14 10 15M46 13h9c0 9-4 14-10 15" fill="none"/>
+      <path d="M18 8h28v14c0 9-6 16-14 16s-14-7-14-16z" fill="#fff4dc"/>
+      <path d="M28 38h8v8h-8z" fill="#fff4dc"/>
+      <path d="M20 56h24v-4c0-3-2-6-5-6H25c-3 0-5 3-5 6z" fill="#fff4dc"/>
+    </g></svg><span>순위</span></button>
   <div class="tsRow">
     <svg class="tsWatch" viewBox="0 0 210 250" aria-hidden="true">
       <g stroke="#ffc83a" stroke-width="10" stroke-linecap="round">
@@ -127,7 +133,7 @@
 
     <button id="guestBtn" class="btn wide secondary">게스트로 시작</button>
     <div id="loginMsg" class="status"></div>
-    <button id="loginHomeBtn" class="link homeLink" type="button">← 처음 화면</button>
+    <button id="loginHomeBtn" class="btn wide secondary" type="button">← 처음 화면</button>
   </div>
 </div>
 
@@ -135,19 +141,14 @@
 <div id="rankScreen" class="hidden">
   <div class="panel wide">
     <div class="rankHead"><h1>🏆 기록 순위</h1><button id="rankHomeBtn" class="btn secondary">← 처음 화면</button></div>
-      <div class="rankControls">
-        <select id="rankRoute"></select>
-        <div class="tabs" id="rankProgram">
-          <button data-program="worship">예배</button>
-          <button data-program="seminar">세미나</button>
-          <button data-program="milk">밀크</button>
-        </div>
-      </div>
-      <div class="tabs small" id="rankView">
-        <button data-view="board" class="active">순위</button>
-        <button data-view="mine">내 기록 전체</button>
-      </div>
-      <div id="rankBody"></div>
+    <div class="tabs" id="rankMode">
+      <button data-mode="single" class="active">✈ 싱글플레이 순위</button>
+      <button data-mode="multi">👥 멀티플레이 기록</button>
+    </div>
+    <div id="rankSingle"></div>
+    <div id="rankMulti" style="display:none">
+      <div class="empty">멀티플레이 게임 기록은 레이스 결과 저장(M4)이 만들어지면 여기에 보여요.</div>
+    </div>
   </div>
 </div>
 <!-- 같이 하기 로비 (멀티 명세 4장): 방 QR 하나 + P1~P4 자리 칸 (src/ui/lobby.js) -->
@@ -175,17 +176,17 @@
 <!-- 메인 화면 (명세 4장, 11장): [비행 시작 | 기록 순위 | 비행기 디자인 | (운영자) 구절 관리] -->
 <div id="setup">
   <div class="panel">
-    <h1 id="title">✈ 진영님! 10분 남았어요!</h1>
+    <div class="setupHead"><h1 id="title">✈ 진영님! 10분 남았어요!</h1><button id="homeBtn" class="btn secondary">← 처음 화면</button></div>
     <div id="userBar"><span id="userName"></span>
       <button id="nickBtn" class="link">닉네임 바꾸기</button>
       <button id="logoutBtn" class="link">로그아웃</button>
       <button id="muteBtn" class="link"></button>
-      <button id="homeBtn" class="link">🏠 처음 화면</button>
     </div>
     <div class="mainTabs" id="mainTabs">
       <button data-tab="fly" class="active">✈ 비행 시작</button>
       <button data-tab="design">🎨 비행기 디자인</button>
       <button data-tab="admin" id="adminTabBtn">📖 구절 관리</button>
+      <button data-tab="records" id="recordsTabBtn">🗂 기록 관리</button>
     </div>
 
     <div id="tabFly">
@@ -250,6 +251,12 @@
         <button id="startBtn" class="btn go">비행 시작</button>
       </div>
     </section>
+    </div>
+
+    <!-- 기록 관리 (운영자만 보이는 탭): 순위표에서 줄마다 삭제 -->
+    <div id="tabRecords" style="display:none">
+      <div class="note">운영자 전용 — 줄의 "삭제"를 누르면 그 기록을 지워요 (되돌릴 수 없음). 처음 화면의 순위는 보기만 돼요.</div>
+      <div id="recordsAdmin"></div>
     </div>
 
     <div id="tabDesign" style="display:none">

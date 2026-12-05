@@ -1,4 +1,7 @@
-// 기록 순위 탭 (명세 8장, 11장): 경로 선택 + 프로그램 구분. 사용자당 최고 기록 1개, 게스트 제외. 내 기록 전체 내역
+// 기록 순위 (명세 8장, 11장): 경로 선택 + 프로그램 구분. 사용자당 최고 기록 1개, 게스트 제외. 내 기록 전체 내역
+// 두 곳에서 씀 (2026-12-05 사용자 요청)
+//   처음 화면 "순위" (editable: false) — 보기만. 로그인했으면 내 기록 전체도
+//   메인 메뉴 "기록 관리" 탭 (editable: true) — 운영자만 보이는 탭. 줄마다 삭제
 import { destinations, isOpen } from '../game/world.js';
 import { fetchLeaderboard, fetchMyRuns, deleteRun } from '../supabase/records.js';
 import { account } from '../supabase/account.js';
@@ -7,9 +10,23 @@ import { verseSetTitle } from '../supabase/verses.js';
 
 const PROGRAMS = { worship: '예배', seminar: '세미나', milk: '밀크' };
 
-export function createRanking({ fmtTime }) {
-  const $ = id => document.getElementById(id);
-  const routeSel = $('rankRoute'), body = $('rankBody');
+export function createRanking({ fmtTime, root, editable = false, showMine = true }) {
+  root.innerHTML = `
+    <div class="rankControls">
+      <select class="rankRoute"></select>
+      <div class="tabs rankProgram">
+        <button data-program="worship">예배</button>
+        <button data-program="seminar">세미나</button>
+        <button data-program="milk">밀크</button>
+      </div>
+    </div>
+    ${showMine ? `<div class="tabs small rankView">
+      <button data-view="board" class="active">순위</button>
+      <button data-view="mine">내 기록 전체</button>
+    </div>` : ''}
+    <div class="rankBody"></div>`;
+  const q = sel => root.querySelector(sel), qa = sel => root.querySelectorAll(sel);
+  const routeSel = q('.rankRoute'), body = q('.rankBody');
   const state = { route: destinations.find(d => isOpen(d.id))?.id, program: 'seminar', view: 'board' };
   let reqId = 0;
 
@@ -20,8 +37,8 @@ export function createRanking({ fmtTime }) {
     routeSel.appendChild(o);
   }
   routeSel.onchange = () => { state.route = routeSel.value; refresh(); };
-  for (const b of document.querySelectorAll('#rankProgram [data-program]')) b.onclick = () => { state.program = b.dataset.program; refresh(); };
-  for (const b of document.querySelectorAll('#rankView [data-view]')) b.onclick = () => { state.view = b.dataset.view; refresh(); };
+  for (const b of qa('.rankProgram [data-program]')) b.onclick = () => { state.program = b.dataset.program; refresh(); };
+  for (const b of qa('.rankView [data-view]')) b.onclick = () => { state.view = b.dataset.view; refresh(); };
 
   const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const date = iso => new Date(iso).toLocaleDateString('ko-KR', { year: '2-digit', month: 'numeric', day: 'numeric' });
@@ -36,9 +53,9 @@ export function createRanking({ fmtTime }) {
   async function refresh() {
     routeSel.value = state.route;
     routeSel.style.display = state.view === 'board' ? '' : 'none';
-    $('rankProgram').style.display = state.view === 'board' ? '' : 'none';
-    document.querySelectorAll('#rankProgram [data-program]').forEach(b => b.classList.toggle('active', b.dataset.program === state.program));
-    document.querySelectorAll('#rankView [data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === state.view));
+    q('.rankProgram').style.display = state.view === 'board' ? '' : 'none';
+    qa('.rankProgram [data-program]').forEach(b => b.classList.toggle('active', b.dataset.program === state.program));
+    qa('.rankView [data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === state.view));
     const my = ++reqId;
     body.innerHTML = '<div class="empty">불러오는 중...</div>';
     const res = state.view === 'board' ? await fetchLeaderboard(state.route, state.program) : await fetchMyRuns();
@@ -49,8 +66,8 @@ export function createRanking({ fmtTime }) {
       return;
     }
     if (state.view === 'board') {
-      // 운영자만 줄마다 "삭제" (서버도 RLS로 운영자만 허용). 옛 순위 함수(run_id 없음)면 버튼 안 보임
-      const admin = account.isAdmin && res.rows.some(r => r.run_id);
+      // 기록 관리 탭에서 운영자만 줄마다 "삭제" (서버도 RLS로 운영자만 허용). 옛 순위 함수(run_id 없음)면 버튼 안 보임
+      const admin = editable && account.isAdmin && res.rows.some(r => r.run_id);
       body.innerHTML = `<table><tr><th>순위</th><th>닉네임</th><th>기록</th><th>퀴즈</th><th>프로그램</th><th>회차</th><th>날짜</th>${admin ? '<th></th>' : ''}</tr>${
         res.rows.map(r => `<tr class="${r.is_me ? 'me' : ''}"><td>${r.rank}</td><td>${esc(r.nickname)}${r.is_me ? ' (나)' : ''}</td>
           <td>${fmtTime(r.time_ms)}</td><td>${r.quiz_correct}/${r.quiz_total}</td><td>${PROGRAMS[r.program]}</td><td>${setText(r)}</td>
@@ -62,7 +79,7 @@ export function createRanking({ fmtTime }) {
     }
   }
 
-  body.addEventListener('click', async e => {
+  if (editable) body.addEventListener('click', async e => {
     const b = e.target.closest('[data-del-run]');
     if (!b) return;
     const route = destinations.find(d => d.id === state.route)?.name ?? state.route;
@@ -74,7 +91,7 @@ export function createRanking({ fmtTime }) {
   });
 
   return {
-    /** 탭을 열 때. program: 지금 고른 프로그램으로 맞춤 */
+    /** 열 때. program·route: 지금 고른 것으로 맞춤 */
     show(program, route) {
       if (program) state.program = program;
       if (route && isOpen(route)) state.route = route;

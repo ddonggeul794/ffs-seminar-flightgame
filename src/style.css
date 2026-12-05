@@ -137,7 +137,7 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 #emailForm, #idLoginForm, #signupForm { display: flex; flex-direction: column; gap: 8px; }
 #idLoginForm input, #signupForm input { font: inherit; font-size: 15px; padding: 10px; border: 1px solid #ccd; border-radius: 8px; }
 #signupForm .note { margin-top: 0; text-align: left; }
-#emailForm input, #rankRoute { font: inherit; font-size: 15px; padding: 10px; border: 1px solid #ccd; border-radius: 8px; }
+#emailForm input, .rankRoute { font: inherit; font-size: 15px; padding: 10px; border: 1px solid #ccd; border-radius: 8px; }
 #loginMsg { min-height: 20px; }
 #userBar { font-size: 13px; color: #555; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 #userName b { color: #222; }
@@ -149,10 +149,10 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 .rankControls .tabs { flex: 1; margin: 0; }
 .tabs.small { margin: 10px 0 6px; }
 .tabs.small button { padding: 6px; font-size: 13px; }
-#rankBody { min-height: 120px; }
-#rankBody table td:first-child { width: auto; }
-#rankBody tr.me { background: #fff6d6; font-weight: bold; }
-#rankBody .empty { padding: 20px; text-align: center; color: #888; }
+.rankBody { min-height: 120px; }
+.rankBody table td:first-child { width: auto; }
+.rankBody tr.me { background: #fff6d6; font-weight: bold; }
+.rankBody .empty, #rankMulti .empty { padding: 20px; text-align: center; color: #888; }
 
 /* ---- 7단계: 구절 관리 ---- */
 #tabAdmin .vH { margin: 18px 0 8px; font-size: 17px; }
@@ -247,4 +247,6 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 #rankScreen .panel { max-height: 100%; overflow-y: auto; }
 .rankHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .rankHead h1 { margin: 0; }
-.homeLink { display: block; margin: 14px auto 0; font-size: 14px; }
+.setupHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.setupHead .btn { flex: none; padding: 8px 14px; font-size: 14px; }
+#rankMode { margin-top: 14px; }
