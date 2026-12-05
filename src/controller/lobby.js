@@ -6,10 +6,14 @@
 import { loadIdentity, ensureIdentity, savePlane, forgetIdentity, cleanNickname } from './identity.js';
 import { PLANE_MODELS, PLANE_COLORS, normalizeDesign } from '../game/planeDesigns.js';
 import { PROTOCOL_VERSION } from '../net/protocol.js';
+import { flushPending, myMultiBest } from './records.js';
+import airports from '../../config/airports.json';
 import gameplay from '../../config/gameplay.json';
 
 const M = gameplay.multi;
 const $ = id => document.getElementById(id);
+const PROGRAM_NAME = { worship: '예배', seminar: '세미나', milk: '밀크' };
+const fmt = ms => { const t = ms / 1000, m = Math.floor(t / 60); return `${m}:${(t - m * 60).toFixed(2).padStart(5, '0')}`; };
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function createPhoneLobby({ code, prepareDevice, connect, disconnect, send, zero }) {
@@ -24,6 +28,8 @@ export function createPhoneLobby({ code, prepareDevice, connect, disconnect, sen
     busy: false,         // 참가 처리 중 (버튼 두 번 누름 방지)
     renaming: false,     // "이름 바꾸기"를 눌렀나
     confirmOther: false, // "다른 사람으로 참가" 두 번 누르기 확인
+    course: null,        // PC가 고른 코스 { program, route }
+    best: { key: '', text: '' },   // 그 코스의 내 멀티 최고 기록 (명세 5.2: 개인 최고 기록은 각자 폰에)
   };
 
   // ---------------- 참가 화면 ----------------
@@ -71,6 +77,7 @@ export function createPhoneLobby({ code, prepareDevice, connect, disconnect, sen
     $('joinScreen').classList.remove('show');
     renderJoin('');
     connect();
+    flushPending();   // 전에 저장 못 한 기록이 있으면 다시 시도 (멀티 명세 12장)
   }
 
   // 방에서 나와 참가 화면으로 (나가기·꽉 참·방 닫힘 등)
@@ -159,12 +166,21 @@ export function createPhoneLobby({ code, prepareDevice, connect, disconnect, sen
     const readyN = st.players.filter(p => p.ready && p.online).length;
     const info = !connected ? '' : !w ? '자리 받는 중...'
       : `참가 ${st.players.length}명 · 준비 ${readyN}명` + (phase === 'course' ? ' · PC에서 코스를 고르는 중' : '') + (st.ready ? ' · PC에서 출발하기를 기다려요' : '');
-    const key = [connected, w?.slot, st.identity?.nickname, info, st.ready, st.plane.model, st.plane.color, others.map(p => p.slot + p.nickname + p.ready + p.online).join()].join('|');
+    // 코스 + 내 멀티 최고 기록 (바뀔 때만 서버에서 읽음)
+    const c = st.course, ck = c ? c.route + '.' + c.program : '';
+    if (ck !== st.best.key) {
+      st.best = { key: ck, text: '' };
+      if (c) myMultiBest(c.route, c.program).then(ms => { if (st.best.key === ck) st.best.text = ms ? `내 멀티 최고 ${fmt(ms)}` : '내 멀티 기록 없음'; }).catch(() => {});
+    }
+    const dname = c && (airports.destinations.find(d => d.id === c.route)?.name ?? c.route);
+    const courseText = c ? `코스: ${PROGRAM_NAME[c.program] ?? ''} · 서울 → ${dname}${st.best.text ? ' · ' + st.best.text : ''}` : '';
+    const key = [connected, w?.slot, st.identity?.nickname, info, courseText, st.ready, st.plane.model, st.plane.color, others.map(p => p.slot + p.nickname + p.ready + p.online).join()].join('|');
     if (key === shownKey) return;
     shownKey = key;
     $('lbSlot').textContent = w ? `P${w.slot}` : '…';
     $('lbNick').textContent = st.identity?.nickname ?? '';
     if (connected) $('lbInfo').textContent = info;
+    $('lbCourse').textContent = courseText;
     $('lbOthers').innerHTML = others.map(p => `<span class="chip" style="--c:${M.slotColors[p.slot - 1]}">P${p.slot} ${esc(p.nickname)}${p.ready ? ' ✔' : ''}${p.online ? '' : ' 📵'}</span>`).join('');
     for (const [id, b] of modelBtns) b.classList.toggle('active', id === st.plane.model);
     for (const [id, b] of colorBtns) b.classList.toggle('active', id === st.plane.color);
@@ -198,6 +214,7 @@ export function createPhoneLobby({ code, prepareDevice, connect, disconnect, sen
         }
         case 'lobby':
           if (Array.isArray(msg.players)) st.players = msg.players;
+          st.course = msg.course && typeof msg.course === 'object' ? msg.course : null;
           return true;
         case 'full':
           backToJoin(msg.reason === 'started' ? '레이스가 이미 시작됐어요. 다음 판에 참가해 주세요' : `방이 꽉 찼어요 (${M.maxPlayers}명)`, true);

@@ -146,9 +146,7 @@
       <button data-mode="multi">👥 멀티플레이 기록</button>
     </div>
     <div id="rankSingle"></div>
-    <div id="rankMulti" style="display:none">
-      <div class="empty">멀티플레이 게임 기록은 레이스 결과 저장(M4)이 만들어지면 여기에 보여요.</div>
-    </div>
+    <div id="rankMulti" style="display:none"></div>
   </div>
 </div>
 <!-- 같이 하기 로비 (멀티 명세 4장): 방 QR 하나 + P1~P4 자리 칸 (src/ui/lobby.js) -->
@@ -267,6 +265,8 @@
     <div id="tabRecords" style="display:none">
       <div class="note">운영자 전용 — 줄의 "삭제"를 누르면 그 기록을 지워요 (되돌릴 수 없음). 처음 화면의 순위는 보기만 돼요.</div>
       <div id="recordsAdmin"></div>
+      <h3>👥 멀티플레이 방 기록</h3>
+      <div id="recordsMulti"></div>
     </div>
 
     <div id="tabDesign" style="display:none">

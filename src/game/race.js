@@ -23,7 +23,8 @@ const QZ = gameplay.quiz;
 const LIVE = ['ready', 'flying', 'rollout'];   // 아직 끝나지 않은 run 단계
 const isLive = p => LIVE.includes(p.run.phase);
 
-export function createRace({ view, hud, sfx }) {
+// saveMatch(m) → Promise<{ id } | { offline } | { error }>: 끝난 방 결과를 서버에 (main.js → supabase/host.js). 없으면 저장 안 함
+export function createRace({ view, hud, sfx, saveMatch = null }) {
   let r = null;      // 진행 중인 레이스
   let raceNo = 0;    // 퀴즈 id 앞에 붙임 (폰이 같은 id를 한 번만 처리하므로 판이 바뀌어도 겹치지 않게)
 
@@ -295,11 +296,28 @@ export function createRace({ view, hud, sfx }) {
     p.lastPhaseSent = now;
     p.link.send(m);
   }
-  // 결과 (레이스가 끝난 뒤 resendMs마다). sessionId·기록 저장은 M4
+  // 결과 (레이스가 끝난 뒤 resendMs마다, 폰이 saved로 답할 때까지). 방 결과 저장이 끝나야 보냄 (sessionId가 있어야 폰이 기록을 저장)
+  //   폰은 받은 결과를 자기 토큰으로 submit-multi-run에 저장. 저장 실패는 폰이 보관했다 다시 시도
   function sendResult(p, now) {
-    if (now - p.resultSent < MU.resendMs) return;
+    if (p.saved || r.save.state === 'saving' || now - p.resultSent < MU.resendMs) return;
     p.resultSent = now;
-    p.link.send({ t: 'result', sessionId: null, ...p.result });
+    p.link.send({ t: 'result', sessionId: r.save.id ?? null, saveError: r.save.error ?? null, offline: !!r.save.offline,
+      slot: p.slot, route: r.destId, program: r.program, ...p.result });
+  }
+  // 방 결과 저장 (match_sessions). results = 최종 순위
+  function saveResults(now) {
+    const wall = t => new Date(Date.now() - (now - t));   // performance.now 시각 → 실제 시각
+    const m = {
+      route: r.destId, program: r.program, verseSet: r.verseSet, startedAt: wall(r.goAt), endedAt: new Date(),
+      results: r.results.map(s => ({
+        slot: s.p.slot, user_id: s.p.seat.userId, nickname: s.p.nickname, outcome: s.p.result.outcome,
+        time_ms: s.p.result.timeMs, place: s.p.result.place, quiz_correct: s.p.result.quizCorrect, quiz_total: s.p.result.quizTotal,
+      })),
+    };
+    const race = r;
+    if (!saveMatch) { race.save = { state: 'done', offline: true }; return; }
+    race.save = { state: 'saving' };
+    saveMatch(m).then(res => { race.save = { state: 'done', ...res }; }, e => { race.save = { state: 'done', error: e.message ?? String(e) }; });
   }
 
   return {
@@ -320,7 +338,7 @@ export function createRace({ view, hud, sfx }) {
           items: [], itemsKey: '', itemsSent: 0, lastUseId: 0, lastSpecId: 0, hitSeq: 0,
           fx: { qboost: 0, iboost: 0, slow: 0, ice: 0, turn: null, pending: [] },
           banner: null, spectating: false, watch: null, outcome: null, left: false,
-          result: null, resultSent: 0,
+          result: null, resultSent: 0, saved: false,
         });
         resetPlayerQuiz(p, quizOk ? createQuizDeck(verses) : null);   // 덱마다 Math.random으로 따로 섞음 → 순서·유형·선지 순서가 사람마다 다름
         prepareNextQuiz(p);
@@ -344,7 +362,7 @@ export function createRace({ view, hud, sfx }) {
         phase: 'countdown',                       // countdown → racing → finished
         goAt: now + MU.countdownS * 1000,         // 출발 신호 시각
         limitMs: airportById(destId).targetTimeSec * 1000 * MU.timeLimitMultiplier,
-        allDoneAt: 0, lastCount: null, results: null,
+        allDoneAt: 0, lastCount: null, results: null, save: { state: 'none' },   // save = 방 결과 저장 { state: none|saving|done, id?, error?, offline? }
         sim: createFixedStep(gameplay.sim),
       };
       hud.build(players);
@@ -378,6 +396,7 @@ export function createRace({ view, hud, sfx }) {
             s.p.result = { outcome: s.p.outcome ?? (run.phase === 'landed' ? 'landed' : 'crash'), timeMs: s.timeMs != null ? Math.round(s.timeMs) : null,
               place: s.place, quizCorrect: run.quizCorrect, quizTotal: run.quizTotal, players: r.players.length };
           }
+          saveResults(now);
         }
       }
 
@@ -412,6 +431,7 @@ export function createRace({ view, hud, sfx }) {
       const p = r?.players.find(x => x.slot === slotNo);
       if (!p) return;
       if (msg.t === 'useItem') useItem(p, msg, now);
+      else if (msg.t === 'saved') { if (!msg.sessionId || msg.sessionId === r.save.id) p.saved = true; }   // 폰이 결과를 받아 저장(시도)함 → 그만 보냄
       else if (msg.t === 'spectate') {
         const id = Number.isInteger(msg.id) ? msg.id : 0;
         if (id && id <= p.lastSpecId) return;   // 다시 온 같은 탭

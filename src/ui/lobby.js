@@ -38,6 +38,7 @@ export function createLobby({ room, qrDataUrl, onBack, onSolo, onStart, programs
     if (!ok(course.program)) course.program = progBtns.map(([id]) => id).find(ok) ?? course.program;
     for (const [id, b] of progBtns) { b.classList.toggle('active', id === course.program); b.disabled = !ok(id); }
     for (const [id, b] of destBtns) b.classList.toggle('active', id === course.dest);
+    room.setCourse({ program: course.program, route: course.dest });
     const t = quizInfo(course.program).text;
     if ($('lcSet').textContent !== t) $('lcSet').textContent = t;
   }

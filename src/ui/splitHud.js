@@ -37,6 +37,7 @@ export function createSplitHud({ root, fmtTime, onLobby, onAgain, onExit }) {
     <div class="shRank"></div>
     <div class="shCount"></div>
     <div class="shEnd hidden"><h2>🏁 레이스 결과</h2>
+      <div class="shSave"></div>
       <table class="shEndTable"><thead><tr><th>순위</th><th>이름</th><th>기록</th><th>퀴즈</th><th>결과</th></tr></thead><tbody></tbody></table>
       <div class="shEndBtns">
         <button class="btn go shAgainBtn">한 판 더</button>
@@ -201,6 +202,13 @@ export function createSplitHud({ root, fmtTime, onLobby, onAgain, onExit }) {
           <td class="rec">${s.timeMs != null ? fmtTime(s.timeMs) : '--'}</td>
           <td>${s.p.run.quizCorrect}/${s.p.run.quizTotal}</td>
           <td class="out">${outcome(s.p)}</td></tr>`).join(''));
+      }
+      if (finished) {
+        const sv = race.save ?? {}, el = root.querySelector('.shSave');
+        const t = sv.state === 'saving' ? '방 결과 저장 중...' : sv.id ? '✔ 방 결과 저장됨 · 도착한 사람의 기록은 각자 폰에 저장돼요'
+          : sv.offline ? '오프라인 모드 — 기록을 저장하지 않아요' : sv.error ? `⚠ 방 결과 저장 실패: ${sv.error}` : '';
+        set(el, t);
+        el.classList.toggle('bad', !!sv.error);
       }
       quitBtn.style.display = finished ? 'none' : '';
       set(quitBtn, now < quitArmedUntil ? '한 번 더 누르면 로비로' : '그만하기');

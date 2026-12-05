@@ -11,9 +11,11 @@ const out = {
   correctTimeBonusS: gameplay.quiz.correctTimeBonusS,
   ...Object.fromEntries(Object.entries(gameplay.records).filter(([k]) => !k.startsWith('_'))),
 };
-const path = 'supabase/functions/submit-run/config.json';
 const text = JSON.stringify(out, null, 2) + '\n';
-if (!fs.existsSync(path) || fs.readFileSync(path, 'utf8') !== text) {
-  fs.writeFileSync(path, text);
-  console.log('updated', path, '— 함수를 다시 배포하세요: npx supabase functions deploy submit-run');
+for (const fn of ['submit-run', 'submit-multi-run']) {   // 두 함수가 같은 설정을 씀
+  const path = `supabase/functions/${fn}/config.json`;
+  if (!fs.existsSync(path) || fs.readFileSync(path, 'utf8') !== text) {
+    fs.writeFileSync(path, text);
+    console.log('updated', path, `— 함수를 다시 배포하세요: npx supabase functions deploy ${fn}`);
+  }
 }

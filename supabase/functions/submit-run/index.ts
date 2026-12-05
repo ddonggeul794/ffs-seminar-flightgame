@@ -46,7 +46,7 @@ Deno.serve(async req => {
   // 검증 통과 → service role로 저장 (runs는 클라이언트가 직접 insert 못 함)
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const { data: profile } = await admin.from('profiles').select('plane_model, plane_color, is_guest').eq('id', user.id).single();
-  const { data: prevBest } = await admin.from('runs').select('time_ms').eq('user_id', user.id)
+  const { data: prevBest } = await admin.from('runs').select('time_ms').eq('user_id', user.id).eq('mode', 'single')
     .eq('route', b.route).eq('program', b.program).order('time_ms').limit(1).maybeSingle();
   const { error } = await admin.from('runs').insert({
     user_id: user.id,

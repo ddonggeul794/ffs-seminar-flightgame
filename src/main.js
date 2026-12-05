@@ -24,6 +24,8 @@ import { createSplitHud } from './ui/splitHud.js';
 import { supabase } from './supabase/client.js';
 import { account, initAccount, signOut, updateNickname } from './supabase/account.js';
 import { getBest, saveRun, loadMyBests } from './supabase/records.js';
+import { saveMatch } from './supabase/host.js';
+import { createMatchHistory } from './ui/matchHistory.js';
 import { createLogin } from './ui/login.js';
 import { createRanking } from './ui/ranking.js';
 import { createDesignTab } from './ui/designTab.js';
@@ -608,6 +610,8 @@ const ADMIN_TABS = ['admin', 'records'];   // 운영자에게만 보이는 탭 (
 // 순위는 두 곳: 처음 화면 "순위"(보기만) / 메인 메뉴 "기록 관리" 탭(운영자, 삭제) — 2026-12-05 사용자 요청
 const ranking = createRanking({ fmtTime, root: $('rankSingle') });
 const recordsAdmin = createRanking({ fmtTime, root: $('recordsAdmin'), editable: true, showMine: false });
+const matchHistory = createMatchHistory({ root: $('rankMulti'), fmtTime });
+const matchAdmin = createMatchHistory({ root: $('recordsMulti'), fmtTime, editable: true });
 function showTab(name) {
   if (ADMIN_TABS.includes(name) && !account.isAdmin) name = 'fly';
   tab = name;
@@ -615,7 +619,7 @@ function showTab(name) {
   document.querySelector('#setup > .panel').classList.toggle('wide', ADMIN_TABS.includes(tab));
   for (const b of document.querySelectorAll('#mainTabs [data-tab]')) b.classList.toggle('active', b.dataset.tab === tab);
   if (tab === 'admin') adminVerses.show();
-  if (tab === 'records') recordsAdmin.show(choice.program, choice.dest);
+  if (tab === 'records') { recordsAdmin.show(choice.program, choice.dest); matchAdmin.show(); }
   if (tab === 'design') designTab.show(); else designTab.hide();
 }
 const designTab = createDesignTab({ onChange: d => view.setPlane(d.model, d.color) });
@@ -758,7 +762,7 @@ const lobby = createLobby({
 });
 
 // 멀티 레이스: 로비 [출발 ▶] → 화면 분할 비행 → 결과 [한 판 더 → 코스 선택] / [로비로] / [나가기 → 처음 화면]
-const race = createRace({ view, sfx, hud: createSplitHud({
+const race = createRace({ view, sfx, saveMatch, hud: createSplitHud({
   root: $('splitHud'), fmtTime,
   onAgain: () => endRace('course'),
   onLobby: () => endRace('slots'),
@@ -803,7 +807,7 @@ function openRank() {
   $('rankScreen').classList.remove('hidden');
   showRankMode(rankMode);
 }
-// 싱글플레이 순위 / 멀티플레이 게임 기록 (멀티 기록은 M4에서 저장이 생기면 채움)
+// 싱글플레이 순위 / 멀티플레이 게임 기록 (방 단위, matchHistory.js)
 let rankMode = 'single';
 function showRankMode(m) {
   rankMode = m;
@@ -811,6 +815,7 @@ function showRankMode(m) {
   $('rankSingle').style.display = m === 'single' ? '' : 'none';
   $('rankMulti').style.display = m === 'multi' ? '' : 'none';
   if (m === 'single') ranking.show(choice.program, choice.dest);
+  else matchHistory.show();
 }
 for (const b of document.querySelectorAll('#rankMode [data-mode]')) b.onclick = () => showRankMode(b.dataset.mode);
 function closeRank() { $('rankScreen').classList.add('hidden'); }

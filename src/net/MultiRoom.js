@@ -42,6 +42,7 @@ export class MultiRoom {
     this.peer = null;
     this.error = '';
     this.phase = 'lobby';      // 폰에 알리는 단계: lobby | course(PC가 코스 고르는 중) | race(레이스 중엔 race.js가 사람마다 보냄)
+    this.course = null;        // PC가 고른 코스 { program, route } — 폰이 내 멀티 최고 기록을 보여 줌 (명세 5.2)
     this.locked = false;       // 레이스가 시작되면 true → 새 폰은 받지 않음 ("다음 판에 참가")
     this.slots = Array.from({ length: M.maxPlayers }, (_, i) => blankSlot(i + 1));
     this.onChange = () => {};  // 자리·연결 상태가 바뀌면 (PC 로비 화면 갱신)
@@ -133,6 +134,7 @@ export class MultiRoom {
         break;
       case 'useItem':
       case 'spectate':
+      case 'saved':
         if (this.locked) this.onRaceMessage(s.slot, msg);
         break;
       case 'leave':
@@ -212,6 +214,13 @@ export class MultiRoom {
     }));
   }
 
+  /** 코스가 바뀜 (폰에 알림) */
+  setCourse(course) {
+    if (this.course && course && this.course.program === course.program && this.course.route === course.route) return;
+    this.course = course;
+    this._broadcastLobby();
+  }
+
   /** 로비 ↔ 코스 고르기 (폰 화면 글자만 바뀜) */
   setPhase(phase) {
     if (this.locked || this.phase === phase) return;
@@ -250,7 +259,7 @@ export class MultiRoom {
   }
 
   _broadcastLobby() {
-    const msg = { t: 'lobby', players: this.lobbyState(), course: null };
+    const msg = { t: 'lobby', players: this.lobbyState(), course: this.course };
     for (const s of this.slots) sendTo(s.conn, msg);
   }
 

@@ -232,10 +232,13 @@
     "followPerS": 4
   },
   "records": {
-    "_설명": "기록 저장 검증 (명세 8장, Edge Function submit-run). 기록이 목표 시간 × minTimeRatio보다 빠르면 비정상으로 보고 거부. 실제 비행 시간 − 정답 보너스와 기록이 toleranceMs 넘게 다르면 거부. 이 값을 바꾸면 npm run sync:functions 후 함수 다시 배포",
+    "_설명": "기록 저장 검증 (명세 8장, Edge Function submit-run·submit-multi-run). 기록이 목표 시간 × minTimeRatio보다 빠르면 비정상으로 보고 거부. 실제 비행 시간 − 정답 보너스와 기록이 toleranceMs 넘게 다르면 거부. 이 값을 바꾸면 npm run sync:functions 후 함수 다시 배포",
     "minTimeRatio": 0.2,
     "toleranceMs": 1500,
-    "leaderboardLimit": 50
+    "leaderboardLimit": 50,
+    "_multi": "멀티 기록 (submit-multi-run): 방 결과가 끝난 지 multiSessionMaxAgeH시간 넘으면 저장 거부 (폰이 오래 보관했다 다시 보내는 경우). 폰은 저장 실패 시 multiRetryS초마다 다시 시도",
+    "multiSessionMaxAgeH": 72,
+    "multiRetryS": 15
   },
   "sound": {
     "_설명": "WebAudio 합성음 (8단계). 0~1 음량. M 키 또는 메뉴의 소리 버튼으로 끄고 켬",

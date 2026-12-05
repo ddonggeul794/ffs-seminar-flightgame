@@ -19,5 +19,7 @@
   "correctTimeBonusS": 5,
   "minTimeRatio": 0.2,
   "toleranceMs": 1500,
-  "leaderboardLimit": 50
+  "leaderboardLimit": 50,
+  "multiSessionMaxAgeH": 72,
+  "multiRetryS": 15
 }

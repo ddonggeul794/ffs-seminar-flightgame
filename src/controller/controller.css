@@ -184,3 +184,21 @@ body.multi #side #zeroBtn { font-size: 15px; }
 #spectateBtn { padding: 14px 34px; font-size: 20px; font-weight: bold; border-radius: 14px; border: 2px solid #7fb3ff; background: #1d2a40; touch-action: manipulation; }
 #spectateBtn.pressed { background: #3a6fd8; }
 #roHint { font-size: 14px; opacity: .8; }
+
+/* 내 기록 (멀티, M4) */
+#lbCourse { font-size: 13px; opacity: .95; }
+.myRunsBtn { align-self: flex-start; padding: 6px 12px; border-radius: 10px; border: 1px solid #ffffff66; background: #0005; font-size: 13px; touch-action: manipulation; }
+#roMyBtn { align-self: center; }
+#roBody .save { display: block; font-size: 15px; margin-top: 6px; }
+#roBody .save.bad { color: #ff9d94; }
+#myRuns { display: none; position: fixed; inset: 0; z-index: 30; background: #101826; flex-direction: column; gap: 8px; touch-action: pan-y;
+          padding: 10px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left)); }
+#myRuns.show { display: flex; }
+.mrHead { display: flex; justify-content: space-between; align-items: center; font-size: 18px; }
+.mrHead button { padding: 6px 16px; border-radius: 10px; border: 2px solid #3a6fd8; background: #1d2a40; font-size: 15px; touch-action: manipulation; }
+#myRunsBody { flex: 1; overflow-y: auto; touch-action: pan-y; font-size: 14px; }
+#myRunsBody table { width: 100%; border-collapse: collapse; }
+#myRunsBody th { font-weight: normal; opacity: .7; font-size: 12px; text-align: left; padding: 2px 6px; }
+#myRunsBody td { padding: 6px; border-top: 1px solid #ffffff1a; }
+#myRunsBody td.t { font-family: Consolas, monospace; font-weight: bold; }
+#myRunsBody .empty { padding: 20px; text-align: center; opacity: .8; }

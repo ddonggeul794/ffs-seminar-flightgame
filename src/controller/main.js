@@ -4,6 +4,8 @@ import { createTilt, applyDeadzone, screenAngle } from './tilt.js';
 import { PROTOCOL_VERSION, CONNECT_OPTIONS, normalizeRoomCode, roomPeerId } from '../net/protocol.js';
 import { createPhoneLobby } from './lobby.js';
 import { ITEMS } from '../game/items.js';
+import { queueResult, flushPending, saveStatus, myMultiRuns, forgetBests } from './records.js';
+import airports from '../../config/airports.json';
 import gameplay from '../../config/gameplay.json';
 
 const P = gameplay.phone;
@@ -157,8 +159,13 @@ function onMessage(msg) {
         navigator.vibrate?.([200, 80, 200]);
       }
       break;
-    case 'result':  // 같이 하기: 레이스 결과
+    case 'result':  // 같이 하기: 레이스 결과 → 내 토큰으로 기록 저장 (records.js). 받았다고 PC에 알려 그만 보내게
       state.result = msg;
+      if (state.handledResult !== (msg.sessionId ?? 'none') + msg.slot) {
+        state.handledResult = (msg.sessionId ?? 'none') + msg.slot;
+        if (queueResult(msg)) { forgetBests(); flushPending(); }
+      }
+      send({ t: 'saved', ok: true, sessionId: msg.sessionId ?? null });
       break;
     case 'throttleReset':   // 새 판·다시 시작: 슬라이더를 0으로
       state.throttle = 0;
@@ -484,6 +491,35 @@ function spectateNext() {
 tapButton($('spectateBtn'), spectateNext);
 $('raceOver').addEventListener('pointerdown', e => { if (state.phase === 'spectating' && e.target.id !== 'spectateBtn') spectateNext(); });
 
+// 결과 화면의 기록 저장 줄: 저장 중 / 저장됨(+멀티 최고 기록 갱신 여부) / 실패
+function saveLine(r) {
+  if (r.outcome !== 'landed') return '<span class="save">도착하지 못해서 기록은 저장되지 않아요</span>';
+  if (r.offline) return '<span class="save">오프라인 모드 — 기록을 저장하지 않아요</span>';
+  if (r.saveError || !r.sessionId) return `<span class="save bad">⚠ PC가 방 결과를 저장하지 못해서 기록을 저장할 수 없어요${r.saveError ? ` (${esc(r.saveError)})` : ''}</span>`;
+  const st = saveStatus.get(r.sessionId);
+  if (!st || st.state === 'saving') return '<span class="save">기록 저장 중...</span>';
+  if (st.state === 'error') return `<span class="save bad">⚠ 기록 저장 실패: ${esc(st.error)}${st.retry ? ' — 이 폰에 보관했다가 다시 시도해요' : ''}</span>`;
+  const best = st.isBest ? (st.prevBestMs ? `🎉 멀티 최고 기록 갱신! (이전 ${fmtTime(st.prevBestMs)})` : '🎉 이 코스 첫 멀티 기록!') : `내 멀티 최고 ${fmtTime(st.prevBestMs)}`;
+  return `<span class="save">✔ 기록 저장됨 · ${best}</span>`;
+}
+
+// 내 멀티 기록 화면
+const PROGRAM_NAME = { worship: '예배', seminar: '세미나', milk: '밀크' };
+const destName = id => airports.destinations.find(d => d.id === id)?.name ?? id;
+async function openMyRuns() {
+  $('myRuns').classList.add('show');
+  $('myRunsBody').innerHTML = '<div class="empty">불러오는 중...</div>';
+  const res = await myMultiRuns();
+  if (res.error) { $('myRunsBody').innerHTML = `<div class="empty">${esc(res.error)}</div>`; return; }
+  if (!res.rows.length) { $('myRunsBody').innerHTML = '<div class="empty">아직 저장된 멀티 기록이 없어요. 도착하면 저장돼요!</div>'; return; }
+  const date = iso => new Date(iso).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' });
+  $('myRunsBody').innerHTML = `<table><tr><th>날짜</th><th>코스</th><th>프로그램</th><th>순위</th><th>기록</th><th>퀴즈</th></tr>${
+    res.rows.map(r => `<tr><td>${date(r.created_at)}</td><td>서울 → ${esc(destName(r.route))}</td><td>${PROGRAM_NAME[r.program] ?? ''}</td>
+      <td>${r.place ? r.place + '위' : '-'}</td><td class="t">${fmtTime(r.time_ms)}</td><td>${r.quiz_correct}/${r.quiz_total}</td></tr>`).join('')}</table>`;
+}
+for (const id of ['lbMyBtn', 'roMyBtn']) $(id).addEventListener('click', openMyRuns);
+$('myRunsClose').addEventListener('click', () => $('myRuns').classList.remove('show'));
+
 let itemsKey = '', overKey = '';
 function drawRace(connected) {
   // 아이템 칸
@@ -527,16 +563,19 @@ function drawRace(connected) {
       body = r.outcome === 'landed'
         ? `<big>${r.place}위 · ${fmtTime(r.timeMs)}</big>퀴즈 ${r.quizCorrect}/${r.quizTotal} 맞힘`
         : `${out}<br>퀴즈 ${r.quizCorrect}/${r.quizTotal} 맞힘`;
+      body += saveLine(r);
     } else body = '결과를 받는 중...';
     hint = 'PC에서 다음을 고르는 중이에요 (한 판 더 · 로비로 · 나가기)';
   }
-  const key = [ph, cls, title, body, btn, hint].join('|');
+  const showMy = ph === 'result';
+  const key = [ph, cls, title, body, btn, hint, showMy].join('|');
   if (key !== overKey) {
     overKey = key;
     $('raceOver').className = title ? 'show ' + cls : '';
     $('roTitle').textContent = title;
     $('roBody').innerHTML = body;
     $('spectateBtn').style.display = btn ? '' : 'none';
+    $('roMyBtn').style.display = showMy ? '' : 'none';
     $('roHint').textContent = hint;
   }
 }

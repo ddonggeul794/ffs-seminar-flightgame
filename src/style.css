@@ -320,3 +320,15 @@ body.racing #hud, body.racing #topCenter, body.racing #radar, body.racing #messa
 .setupHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .setupHead .btn { flex: none; padding: 8px 14px; font-size: 14px; }
 #rankMode { margin-top: 14px; }
+
+/* 멀티플레이 게임 기록 (matchHistory.js) */
+.mhNote { margin: 10px 0 4px; font-size: 13px; }
+.mhMatch { border: 1px solid #dde; border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+.mhHead { font-size: 15px; margin-bottom: 4px; }
+.mhHead .link { float: right; }
+.mhMatch table { width: 100%; border-collapse: collapse; }
+.mhMatch td { padding: 3px 8px; font-size: 14px; }
+.mhMatch td.mhPlace { width: 30px; text-align: center; font-weight: bold; }
+.mhMatch td.mhTime { font-family: Consolas, monospace; font-weight: bold; }
+.shSave { margin: -6px 0 12px; font-size: 13px; color: #667; }
+.shSave.bad { color: #c0392b; }
