@@ -26,6 +26,7 @@ import { account, initAccount, signOut, updateNickname } from './supabase/accoun
 import { getBest, saveRun, loadMyBests } from './supabase/records.js';
 import { saveMatch } from './supabase/host.js';
 import { createMatchHistory } from './ui/matchHistory.js';
+import { createAdminUsers } from './ui/adminUsers.js';
 import { createLogin } from './ui/login.js';
 import { createRanking } from './ui/ranking.js';
 import { createDesignTab } from './ui/designTab.js';
@@ -611,13 +612,14 @@ function updateSetupUI() {
 // 메인 화면 탭 (명세 11장) + 로그인한 사용자 줄
 // ---------------------------------------------------------------------
 let tab = 'fly';
-const TAB_SECTIONS = { fly: 'tabFly', design: 'tabDesign', admin: 'tabAdmin', records: 'tabRecords' };
-const ADMIN_TABS = ['admin', 'records'];   // 운영자에게만 보이는 탭 (구절 관리, 기록 관리)
+const TAB_SECTIONS = { fly: 'tabFly', design: 'tabDesign', admin: 'tabAdmin', records: 'tabRecords', users: 'tabUsers' };
+const ADMIN_TABS = ['admin', 'records', 'users'];   // 운영자에게만 보이는 탭 (구절 관리, 기록 관리, 계정 관리)
 // 순위는 두 곳: 처음 화면 "순위"(보기만) / 메인 메뉴 "기록 관리" 탭(운영자, 삭제) — 2026-12-05 사용자 요청
 const ranking = createRanking({ fmtTime, root: $('rankSingle') });
 const recordsAdmin = createRanking({ fmtTime, root: $('recordsAdmin'), editable: true, showMine: false });
 const matchHistory = createMatchHistory({ root: $('rankMulti'), fmtTime });
 const matchAdmin = createMatchHistory({ root: $('recordsMulti'), fmtTime, editable: true });
+const usersAdmin = createAdminUsers({ root: $('usersAdmin') });
 function showTab(name) {
   if (ADMIN_TABS.includes(name) && !account.isAdmin) name = 'fly';
   tab = name;
@@ -626,6 +628,7 @@ function showTab(name) {
   for (const b of document.querySelectorAll('#mainTabs [data-tab]')) b.classList.toggle('active', b.dataset.tab === tab);
   if (tab === 'admin') adminVerses.show();
   if (tab === 'records') { recordsAdmin.show(choice.program, choice.dest); matchAdmin.show(); }
+  if (tab === 'users') usersAdmin.show();
   if (tab === 'design') designTab.show(); else designTab.hide();
 }
 const designTab = createDesignTab({ onChange: d => view.setPlane(d.model, d.color) });
@@ -645,6 +648,7 @@ function renderUserBar() {
   $('logoutBtn').style.display = p ? '' : 'none';
   $('adminTabBtn').style.display = account.isAdmin ? '' : 'none';
   $('recordsTabBtn').style.display = account.isAdmin ? '' : 'none';
+  $('usersTabBtn').style.display = account.isAdmin ? '' : 'none';
   if (ADMIN_TABS.includes(tab) && !account.isAdmin) showTab('fly');
 }
 $('nickBtn').onclick = async () => {

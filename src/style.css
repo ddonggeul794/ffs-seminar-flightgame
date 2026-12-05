@@ -346,3 +346,9 @@ body.racing #hud, body.racing #topCenter, body.racing #radar, body.racing #messa
 /* 도움말 ? 버튼 자리 (help.js) */
 .helpBtn.lobbyHelp { position: absolute; top: 14px; right: 16px; }
 .setupHead .helpBtn { margin-left: auto; }
+
+/* 계정 관리 탭 (운영자) */
+.auRow { display: flex; gap: 8px; margin-top: 10px; }
+.auRow input { flex: 1; padding: 6px 8px; }
+.auTable { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+.auTable th, .auTable td { padding: 5px 6px; border-bottom: 1px solid #e3e7ef; text-align: left; }
