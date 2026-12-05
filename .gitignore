@@ -4,6 +4,9 @@ dist/
 *.log
 .env
 .env.*
+!.env.example
 # 이전 프로토타입의 자체 서명 인증서(개인키 포함) — 절대 올리지 않음
 server/certs/
 __pycache__/
+# Supabase CLI 임시 파일
+supabase/.temp/

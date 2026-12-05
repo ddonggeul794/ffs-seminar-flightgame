@@ -20,10 +20,44 @@
 <!-- 폰 연결이 끊겼을 때 화면 구석에 뜨는 재접속 QR -->
 <div id="phoneBox"><img alt=""><div>폰으로 찍어서 다시 접속</div><div class="code"></div></div>
 
-<!-- 시작 메뉴 (명세 4장): 1) 플레이 방법 → 2) 코스 선택. 1을 마쳐야 2가 열림 -->
+<!-- 로그인 (명세 7장): 게스트 / 카카오 / 이메일 -->
+<div id="login" class="hidden">
+  <div class="panel center">
+    <h1>✈ 진영님! 10분 남았어요!</h1>
+    <p class="dim">카카오·이메일로 로그인하면 기록이 순위에 올라가요. 게스트 기록은 내 기록에만 남아요.</p>
+    <button id="kakaoBtn" class="btn wide kakao">카카오로 로그인</button>
+    <div class="tabs" id="emailTabs">
+      <button data-m="in" class="active">이메일 로그인</button>
+      <button data-m="up">이메일로 가입</button>
+    </div>
+    <form id="emailForm">
+      <input id="emailInput" type="email" placeholder="이메일" required autocomplete="email">
+      <input id="pwInput" type="password" placeholder="비밀번호 (6자 이상)" required minlength="6" autocomplete="current-password">
+      <input id="nickInput" placeholder="닉네임 (순위에 표시, 20자까지)" maxlength="20" style="display:none">
+      <button id="emailBtn" class="btn wide go" type="submit">로그인</button>
+    </form>
+    <button id="guestBtn" class="btn wide secondary">게스트로 시작</button>
+    <div id="loginMsg" class="status"></div>
+  </div>
+</div>
+
+<!-- 메인 화면 (명세 4장, 11장): [비행 시작 | 기록 순위 | 비행기 디자인 | (운영자) 구절 관리] -->
 <div id="setup">
   <div class="panel">
     <h1 id="title">✈ 진영님! 10분 남았어요!</h1>
+    <div id="userBar"><span id="userName"></span>
+      <button id="nickBtn" class="link">닉네임 바꾸기</button>
+      <button id="logoutBtn" class="link">로그아웃</button>
+    </div>
+    <div class="mainTabs" id="mainTabs">
+      <button data-tab="fly" class="active">✈ 비행 시작</button>
+      <button data-tab="rank">🏆 기록 순위</button>
+      <button data-tab="design">🎨 비행기 디자인</button>
+      <button data-tab="admin" id="adminTabBtn">📖 구절 관리</button>
+    </div>
+
+    <div id="tabFly">
+    <!-- 비행 시작: 1) 플레이 방법 → 2) 코스 선택. 1을 마쳐야 2가 열림 -->
     <div class="steps"><span data-step="1">① 플레이 방법</span><span data-step="2">② 코스 선택</span></div>
 
     <section id="step1">
@@ -81,6 +115,31 @@
         <button id="startBtn" class="btn go">비행 시작</button>
       </div>
     </section>
+    </div>
+
+    <div id="tabRank" style="display:none">
+      <div class="rankControls">
+        <select id="rankRoute"></select>
+        <div class="tabs" id="rankProgram">
+          <button data-program="worship">예배</button>
+          <button data-program="seminar">세미나</button>
+          <button data-program="milk">밀크</button>
+        </div>
+      </div>
+      <div class="tabs small" id="rankView">
+        <button data-view="board" class="active">순위</button>
+        <button data-view="mine">내 기록 전체</button>
+      </div>
+      <div id="rankBody"></div>
+    </div>
+
+    <div id="tabDesign" style="display:none">
+      <div class="note">비행기 디자인(기체 3~5종 + 색상)은 8단계에서 만들어요. 모든 기체 성능은 같아요.</div>
+    </div>
+
+    <div id="tabAdmin" style="display:none">
+      <div class="note">구절 업로드·관리 화면은 7단계에서 만들어요. 운영자 계정에만 보이는 탭이에요.</div>
+    </div>
   </div>
 </div>
 

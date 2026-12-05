@@ -222,5 +222,11 @@
     "distanceM": 18,
     "heightM": 6,
     "followPerS": 4
+  },
+  "records": {
+    "_설명": "기록 저장 검증 (명세 8장, Edge Function submit-run). 기록이 목표 시간 × minTimeRatio보다 빠르면 비정상으로 보고 거부. 실제 비행 시간 − 정답 보너스와 기록이 toleranceMs 넘게 다르면 거부. 이 값을 바꾸면 npm run sync:functions 후 함수 다시 배포",
+    "minTimeRatio": 0.2,
+    "toleranceMs": 1500,
+    "leaderboardLimit": 50
   }
 }

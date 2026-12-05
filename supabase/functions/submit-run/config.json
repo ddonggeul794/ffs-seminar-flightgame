@@ -1,0 +1,23 @@
+{
+  "_설명": "자동 생성 파일 (scripts/sync-function-config.mjs). 직접 고치지 말고 config/를 고친 뒤 npm run sync:functions",
+  "targetTimeSec": {
+    "incheon": 100,
+    "daejeon": 130,
+    "gwangju": 175,
+    "busan": 195,
+    "jeju": 205,
+    "tokyo": 395,
+    "vancouver": 560,
+    "la": 600,
+    "dallas": 660
+  },
+  "programs": [
+    "worship",
+    "seminar",
+    "milk"
+  ],
+  "correctTimeBonusS": 5,
+  "minTimeRatio": 0.2,
+  "toleranceMs": 1500,
+  "leaderboardLimit": 50
+}

@@ -13,6 +13,11 @@ import { nearestBuilding } from './game/collision.js';
 import { createRadar } from './ui/radar.js';
 import { KeyboardInput } from './input/KeyboardInput.js';
 import { PhoneInput } from './input/PhoneInput.js';
+import { supabase } from './supabase/client.js';
+import { account, initAccount, signOut, updateNickname } from './supabase/account.js';
+import { getBest, saveRun, loadMyBests } from './supabase/records.js';
+import { createLogin } from './ui/login.js';
+import { createRanking } from './ui/ranking.js';
 import gameplay from '../config/gameplay.json';
 
 const $ = id => document.getElementById(id);
@@ -32,18 +37,6 @@ const LABEL = { keyboard: '⌨ 키보드', phone: '📱 폰' };
 // 메뉴에서 고른 값 (시작을 눌러야 적용)
 const choice = { mode: 'phone', program: 'seminar', dest: destinations.find(d => isOpen(d.id))?.id };
 let mode = null;              // 지금 비행에 쓰는 입력
-
-// ---------------------------------------------------------------------
-// 최고 기록 (6단계에서 Supabase로 옮김. 지금은 이 브라우저에만 저장)
-// ---------------------------------------------------------------------
-const bestKey = (dest, program) => `ffs.best.${dest}.${program}`;
-const getBest = (dest, program) => Number(localStorage.getItem(bestKey(dest, program))) || null;
-function saveBest(dest, program, ms) {
-  const old = getBest(dest, program);
-  if (old && old <= ms) return false;
-  localStorage.setItem(bestKey(dest, program), String(Math.round(ms)));
-  return true;
-}
 
 export function fmtTime(ms, cs = true) {
   const t = Math.max(0, ms) / 1000, m = Math.floor(t / 60), s = t - m * 60;
@@ -124,6 +117,7 @@ function beginRun(destId, program) {
   resetThrottles();
   startRun(run, flight, destId, program);
   view.setCollectedRings(run.collected);
+  run.save = null;   // 착륙 기록 저장 상태 (한 판에 한 번만 저장)
   deck = createQuizDeck(activeVerses(program));
   quiz = null;
   restartConfirmUntil = 0;
@@ -230,7 +224,23 @@ function onCrash() {
 }
 function onLanded() {
   sources[mode].notify({ t: 'vibrate', pattern: [80, 60, 80] });
+  saveLanding();
   showResult();
+}
+
+// 착륙 기록 저장 (서버면 Edge Function이 검증 후 저장, 오프라인이면 이 브라우저에만). 결과가 오면 결과 화면을 다시 그림
+function saveLanding() {
+  const now = performance.now();
+  const thisRun = run.save = { state: 'saving' };
+  saveRun({
+    route: run.destId, program: run.program,
+    timeMs: elapsedMs(run, now), rawTimeMs: rawElapsedMs(run, now),
+    quizCorrect: run.quizCorrect, quizTotal: run.quizTotal, inputMode: mode,
+  }).then(res => {
+    if (run.save !== thisRun) return;   // 그 사이 새 판이 시작됨
+    run.save = { state: res.ok ? 'done' : 'error', ...res };
+    if (!$('result').classList.contains('hidden') && run.phase === 'landed') showResult();
+  });
 }
 
 // 폰에 현재 단계 알림 (lobby | flying | quiz | countdown | result | gameover). 메시지가 빠질 수 있어 1초마다 다시 보냄
@@ -359,14 +369,12 @@ function showResult() {
   const restartKey = mode === 'phone' ? '폰의 "다시 시작" 또는 R' : 'R';
   if (run.phase === 'landed') {
     const ms = elapsedMs(run, performance.now());
-    const prev = getBest(run.destId, run.program);
-    const isBest = saveBest(run.destId, run.program, ms);
     const target = dest.targetTimeSec * 1000;
     $('resultTitle').textContent = `🛬 ${dest.name} 착륙 성공!`;
     $('resultBody').innerHTML = `
       <div class="big">${fmtTime(ms)}</div>
       <div>목표 ${fmtTime(target, false)} — ${ms <= target ? '✔ 목표 시간 안에 도착!' : `${fmtTime(ms - target)} 늦었어요`}</div>
-      <div>${isBest ? (prev ? `🎉 최고 기록 갱신! (이전 ${fmtTime(prev)})` : '🎉 첫 기록!') : `내 최고 기록 ${fmtTime(prev)}`}</div>
+      ${saveStatusHtml(run.save)}
       <div>퀴즈 ${run.quizCorrect}/${run.quizTotal} 맞힘${run.bonusMs ? ` · 실제 비행 ${fmtTime(rawElapsedMs(run, performance.now()))} − 정답 보너스 ${run.bonusMs / 1000}초` : ''}</div>
       <div class="dim">접지 하강 ${run.touchdown.sinkMps.toFixed(1)} m/s · 접지 속도 ${(run.touchdown.speedMps * 3.6).toFixed(0)} km/h</div>`;
   } else {
@@ -378,6 +386,19 @@ function showResult() {
   }
   $('result').classList.remove('hidden');
 }
+
+// 기록 저장 결과 줄: 저장 중 / 최고 기록·순위 / 게스트 안내 / 실패
+function saveStatusHtml(sv) {
+  if (!sv || sv.state === 'saving') return '<div class="dim">기록 저장 중...</div>';
+  if (sv.state === 'error') return `<div class="reason">⚠ 기록 저장 실패: ${escapeHtml(sv.error)}</div>`;
+  const prev = sv.prevBestMs;
+  let html = `<div>${sv.isBest ? (prev ? `🎉 최고 기록 갱신! (이전 ${fmtTime(prev)})` : '🎉 첫 기록!') : `내 최고 기록 ${fmtTime(prev)}`}</div>`;
+  if (sv.offline) html += '<div class="dim">오프라인 모드 — 이 브라우저에만 저장됐어요</div>';
+  else if (sv.guest) html += '<div class="dim">게스트 기록은 순위에 올라가지 않아요 (카카오·이메일로 로그인하면 올라가요)</div>';
+  else if (sv.rank) html += `<div>🏆 이 경로·프로그램 순위 <b>${sv.rank}위</b></div>`;
+  return html;
+}
+const escapeHtml = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 $('retryBtn').onclick = () => { document.activeElement?.blur(); restartRun(); };
 $('menuBtn').onclick = () => openSetup(2);
@@ -489,7 +510,55 @@ function updateSetupUI() {
   $('resumeBtn').style.display = runInProgress() && same ? '' : 'none';
   $('startBtn').disabled = !ok || !choice.dest || !canQuiz(activeVerses(choice.program));
   $('startBtn').textContent = runInProgress() ? '처음부터 다시 시작' : '비행 시작';
+  renderUserBar();
 }
+
+// ---------------------------------------------------------------------
+// 메인 화면 탭 (명세 11장) + 로그인한 사용자 줄
+// ---------------------------------------------------------------------
+let tab = 'fly';
+const TAB_SECTIONS = { fly: 'tabFly', rank: 'tabRank', design: 'tabDesign', admin: 'tabAdmin' };
+const ranking = createRanking({ fmtTime });
+function showTab(name) {
+  if (name === 'admin' && !account.isAdmin) name = 'fly';
+  tab = name;
+  for (const [k, id] of Object.entries(TAB_SECTIONS)) $(id).style.display = k === tab ? '' : 'none';
+  for (const b of document.querySelectorAll('#mainTabs [data-tab]')) b.classList.toggle('active', b.dataset.tab === tab);
+  if (tab === 'rank') ranking.show(choice.program, choice.dest);
+}
+for (const b of document.querySelectorAll('#mainTabs [data-tab]')) b.onclick = () => showTab(b.dataset.tab);
+
+let userBarKey = '';
+function renderUserBar() {
+  const p = account.profile;
+  const key = supabase ? (p ? `${p.nickname}|${p.is_guest}|${p.role}` : 'none') : 'offline';
+  if (key === userBarKey) return;   // 바뀐 게 있을 때만 (0.2초마다 불림)
+  userBarKey = key;
+  $('userName').innerHTML = !supabase ? '오프라인 모드 — 기록은 이 브라우저에만 저장돼요'
+    : !p ? '' : p.is_guest ? `게스트 <b>${escapeHtml(p.nickname)}</b> · 기록이 순위에 안 올라가요`
+    : `<b>${escapeHtml(p.nickname)}</b>님${p.role === 'admin' ? ' (운영자)' : ''}`;
+  $('nickBtn').style.display = p && !p.is_guest ? '' : 'none';
+  $('logoutBtn').style.display = p ? '' : 'none';
+  $('adminTabBtn').style.display = account.isAdmin ? '' : 'none';
+  if (tab === 'admin' && !account.isAdmin) showTab('fly');
+}
+$('nickBtn').onclick = async () => {
+  const nick = prompt('새 닉네임 (순위에 표시, 20자까지)', account.profile?.nickname ?? '')?.trim();
+  if (!nick) return;
+  try { await updateNickname(nick.slice(0, 20)); } catch (e) { alert(e.message); }
+};
+$('logoutBtn').onclick = async () => {
+  if (account.isGuest && !confirm('게스트로 로그아웃하면 지금까지의 게스트 기록에 다시 들어올 수 없어요. 로그아웃할까요?')) return;
+  await signOut();
+};
+
+// 로그인 흐름: 서버 설정이 있으면 로그인(게스트 가능)부터. 로그인되면 내 최고 기록을 읽고 메인 화면
+const login = createLogin();
+account.onChange = async () => {
+  if (account.user) { login.hide(); updateSetupUI(); await loadMyBests(); }   // 이름 줄은 바로, 최고 기록은 읽어 온 뒤
+  else login.show();
+  updateSetupUI();
+};
 
 // 메뉴가 열려 있는 동안 연결 상태·지연 실시간 갱신. 2단계에서 폰이 끊기면 1단계로 돌아감
 setInterval(() => {
@@ -538,6 +607,7 @@ addEventListener('keydown', e => {
 phone.start();
 renderPhonePane();
 updateSetupUI();
+if (supabase) initAccount();
 
 // 개발 서버에서만: 브라우저 자동 테스트용 (배포 빌드에는 안 들어감)
-if (import.meta.env.DEV) window.__game = { flight, run, keyboard, phone, ringsWithin, get quiz() { return quiz; } };
+if (import.meta.env.DEV) window.__game = { flight, run, keyboard, phone, ringsWithin, onLanded, get quiz() { return quiz; } };

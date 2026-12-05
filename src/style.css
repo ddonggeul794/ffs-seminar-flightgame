@@ -125,3 +125,27 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 #quizFlash.slow { color: #ff8d84; animation: quizFlash .55s ease-out forwards; }
 @keyframes quizFlash { 0% { opacity: 0; transform: scale(.5); } 30% { opacity: 1; transform: scale(1.15); }
                        100% { opacity: 1; transform: scale(1); } }
+
+/* ---- 6단계: 로그인 · 메인 탭 · 순위 ---- */
+#login { position: fixed; inset: 0; z-index: 20; background: rgba(10,20,40,.85); display: flex; align-items: center; justify-content: center; padding: 16px; }
+#login.hidden { display: none; }
+#login .panel { max-width: 420px; }
+#login .btn.wide { margin-top: 10px; }
+.btn.kakao { background: #fee500; color: #191919; font-weight: bold; }
+#emailForm { display: flex; flex-direction: column; gap: 8px; }
+#emailForm input, #rankRoute { font: inherit; font-size: 15px; padding: 10px; border: 1px solid #ccd; border-radius: 8px; }
+#loginMsg { min-height: 20px; }
+#userBar { font-size: 13px; color: #555; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#userName b { color: #222; }
+.link { background: none; border: none; color: #3a6fd8; cursor: pointer; font: inherit; padding: 0; text-decoration: underline; }
+.mainTabs { display: flex; gap: 4px; margin-top: 12px; border-bottom: 2px solid #3a6fd8; }
+.mainTabs button { flex: 1; padding: 9px 4px; font-size: 14px; border: none; border-radius: 8px 8px 0 0; background: #eef1f6; color: #555; cursor: pointer; }
+.mainTabs button.active { background: #3a6fd8; color: #fff; font-weight: bold; }
+.rankControls { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
+.rankControls .tabs { flex: 1; margin: 0; }
+.tabs.small { margin: 10px 0 6px; }
+.tabs.small button { padding: 6px; font-size: 13px; }
+#rankBody { min-height: 120px; }
+#rankBody table td:first-child { width: auto; }
+#rankBody tr.me { background: #fff6d6; font-weight: bold; }
+#rankBody .empty { padding: 20px; text-align: center; color: #888; }

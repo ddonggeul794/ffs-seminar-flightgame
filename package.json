@@ -6,10 +6,13 @@
   "scripts": {
     "dev": "vite",
     "dev:phone": "vite --host --mode phone",
+    "sync:functions": "node scripts/sync-function-config.mjs",
+    "prebuild": "node scripts/sync-function-config.mjs",
     "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "peerjs": "^1.5.5",
     "qrcode-generator": "^2.0.4",
     "three": "^0.187.0"
