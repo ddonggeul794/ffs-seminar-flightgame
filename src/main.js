@@ -21,6 +21,7 @@ import { getBest, saveRun, loadMyBests } from './supabase/records.js';
 import { createLogin } from './ui/login.js';
 import { createRanking } from './ui/ranking.js';
 import { createDesignTab } from './ui/designTab.js';
+import { createTitleScreen } from './ui/titleScreen.js';
 import { getDesign, adoptLocalDesign } from './supabase/design.js';
 import { updateEngine, sfx, isMuted, setMuted } from './game/sound.js';
 import gameplay from '../config/gameplay.json';
@@ -680,10 +681,14 @@ addEventListener('keydown', e => {
   showToast(isMuted() ? '🔇 소리 꺼짐 (M으로 다시 켜기)' : '🔊 소리 켜짐');
 });
 addEventListener('keydown', e => {
-  if (e.code !== 'Escape') return;
+  if (e.code !== 'Escape' || titleScreen.isOpen()) return;
   if (setup.classList.contains('hidden')) openSetup(run.destId ? 2 : 1);
   else if ($('resumeBtn').style.display !== 'none') closeSetup();
 });
+
+// 처음엔 타이틀 화면. 그 아래에 로그인/메인이 계정 상태대로 준비돼 있고, "이륙 준비!"를 누르면 타이틀만 걷힘
+const titleScreen = createTitleScreen({});
+titleScreen.show();
 
 phone.start();
 renderPhonePane();

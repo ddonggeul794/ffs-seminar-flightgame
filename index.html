@@ -5,8 +5,69 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>진영님! 10분 남았어요!</title>
 <link rel="stylesheet" href="./src/style.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Jua&display=swap">
 </head>
 <body>
+
+<!-- 타이틀 화면: 처음 열면 보임. "이륙 준비!" → 기존 흐름(로그인 → 메인). 배지 순환은 src/ui/titleScreen.js -->
+<div id="titleScreen" class="hidden">
+  <div class="tsRow">
+    <svg class="tsWatch" viewBox="0 0 210 250" aria-hidden="true">
+      <g stroke="#ffc83a" stroke-width="10" stroke-linecap="round">
+        <line x1="34" y1="44" x2="52" y2="64"/><line x1="64" y1="14" x2="70" y2="40"/><line x1="8" y1="82" x2="34" y2="88"/>
+      </g>
+      <g stroke="#4a2410" stroke-width="7" stroke-linejoin="round">
+        <rect x="58" y="44" width="30" height="20" rx="6" fill="#f39a1c" transform="rotate(-40 73 54)"/>
+        <rect x="150" y="44" width="30" height="20" rx="6" fill="#f39a1c" transform="rotate(40 165 54)"/>
+        <rect x="100" y="30" width="30" height="26" rx="5" fill="#f39a1c"/>
+        <rect x="90" y="16" width="50" height="18" rx="8" fill="#ffbf3a"/>
+        <circle cx="115" cy="148" r="86" fill="#f39a1c"/>
+      </g>
+      <circle cx="115" cy="148" r="73" fill="#ffc53d"/>
+      <path d="M52 118 A70 70 0 0 1 112 76" stroke="#fff3c4" stroke-width="8" fill="none" stroke-linecap="round" opacity=".8"/>
+      <circle cx="115" cy="148" r="62" fill="#fffaf0" stroke="#e8890f" stroke-width="5"/>
+      <g stroke="#8a6a55" stroke-width="5" stroke-linecap="round">
+        <line x1="115" y1="94" x2="115" y2="104"/><line x1="115" y1="192" x2="115" y2="202"/>
+        <line x1="61" y1="148" x2="71" y2="148"/><line x1="159" y1="148" x2="169" y2="148"/>
+        <line x1="88" y1="101" x2="91" y2="106"/><line x1="142" y1="101" x2="139" y2="106"/>
+        <line x1="68" y1="121" x2="73" y2="124"/><line x1="162" y1="121" x2="157" y2="124"/>
+        <line x1="68" y1="175" x2="73" y2="172"/><line x1="162" y1="175" x2="157" y2="172"/>
+        <line x1="88" y1="195" x2="91" y2="190"/><line x1="142" y1="195" x2="139" y2="190"/>
+      </g>
+      <line x1="115" y1="148" x2="145" y2="112" stroke="#e8452c" stroke-width="11" stroke-linecap="round"/>
+      <circle cx="115" cy="148" r="9" fill="#e8452c"/>
+    </svg>
+
+    <h1 class="tsHead">
+      <span class="tsLine1"><span class="tsWord">진영님!</span><span class="tsBadge" id="tsBadge" role="img"></span></span>
+      <span class="tsLine2"><span class="tsClock" aria-label="10분"><span class="tsBlink"><span id="tsDigitsSlot"></span><span class="tsBun" aria-hidden="true">분</span></span></span><span class="tsWord">남았어요!</span></span>
+    </h1>
+
+    <svg class="tsScroll" viewBox="0 0 210 250" aria-hidden="true">
+      <g transform="rotate(10 100 125)" stroke="#5a2e12" stroke-width="6" stroke-linejoin="round">
+        <path d="M44 44 H150 V196 Q150 214 132 214 H62 Q44 214 44 196 Z" fill="#f7e6b8"/>
+        <path d="M44 196 Q44 178 62 180 Q76 182 70 198" fill="#e9cf8f" stroke-width="4"/>
+        <g stroke="#d9bd84" stroke-width="5" stroke-linecap="round">
+          <line x1="64" y1="72" x2="132" y2="72"/><line x1="64" y1="92" x2="128" y2="92"/>
+          <line x1="64" y1="112" x2="132" y2="112"/><line x1="64" y1="132" x2="120" y2="132"/><line x1="64" y1="152" x2="130" y2="152"/>
+        </g>
+        <rect x="30" y="30" width="134" height="24" rx="12" fill="#c8742c"/>
+        <rect x="20" y="33" width="16" height="18" rx="6" fill="#8f4a1c"/><rect x="158" y="33" width="16" height="18" rx="6" fill="#8f4a1c"/>
+        <rect x="38" y="204" width="124" height="22" rx="11" fill="#c8742c"/>
+        <rect x="28" y="206" width="16" height="18" rx="6" fill="#8f4a1c"/><rect x="156" y="206" width="16" height="18" rx="6" fill="#8f4a1c"/>
+      </g>
+      <g stroke="#ffc83a" stroke-width="10" stroke-linecap="round">
+        <line x1="182" y1="78" x2="204" y2="62"/><line x1="186" y1="112" x2="208" y2="112"/><line x1="182" y1="146" x2="204" y2="160"/>
+      </g>
+    </svg>
+  </div>
+
+  <p class="tsSub"><span>기다리는 첫열매들을 위해, 빠르고 안전하게!</span></p>
+
+  <button id="tsGo" class="tsGo" type="button">이륙 준비!</button>
+</div>
 
 <div id="hud"></div>
 <div id="topCenter">

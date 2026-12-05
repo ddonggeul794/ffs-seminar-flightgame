@@ -270,5 +270,16 @@
     "trailSizeM": 0.22,
     "trailSizePerBoostM": 0.05,
     "smokeSizeM": 0.7
+  },
+  "title": {
+    "_설명": "타이틀 화면 프로그램 배지 순환. order 순서대로 intervalMs마다 바뀜. 색: top(위 밝은 쪽)·bottom(아래 진한 쪽)·rim(안쪽 테두리). 세 색은 같은 밝기로 맞춤",
+    "intervalMs": 2000,
+    "animMs": 300,
+    "order": ["seminar", "worship", "milk"],
+    "badges": {
+      "seminar": { "label": "세미나", "top": "#ffe14d", "bottom": "#f7a400", "rim": "#ffcf2e" },
+      "worship": { "label": "예배", "top": "#7fd0ff", "bottom": "#1f7ce6", "rim": "#52b4ff" },
+      "milk": { "label": "밀크", "top": "#a6ec5f", "bottom": "#2fa834", "rim": "#7ad64a" }
+    }
   }
 }

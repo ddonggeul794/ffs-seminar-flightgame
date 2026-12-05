@@ -1,0 +1,146 @@
+/* ---- 타이틀 화면 (시안: 1672×941 기준) ----
+   --u = 16:9 무대 폭의 1/100. 시안 픽셀 p → p / 16.72 u. 가로가 넓으면 높이 기준, 좁으면 폭 기준으로 줄어듦 */
+#titleScreen {
+  --u: min(1.25vw, 1.78vh);
+  --font: "Jua", "Black Han Sans", "Malgun Gothic", sans-serif;
+  --cream: #fff4dc;
+  --brown: #4f2810;
+  --brownDeep: #2f1607;
+  position: fixed; inset: 0; z-index: 100;
+  background: #f6c88a url('../assets/title-bg.jpg') center / cover no-repeat;
+  display: flex; flex-direction: column; align-items: center;
+  padding: calc(var(--u) * 3.4) 2vw calc(var(--u) * 2.8);
+  overflow: hidden;
+  font-family: var(--font);
+  user-select: none;
+}
+#titleScreen.hidden { display: none; }
+
+/* 크림색 글자 + 두꺼운 갈색 외곽선 + 아래로 떨어지는 진한 그림자 */
+.tsWord, .tsBadgeTxt, .tsGo {
+  color: var(--cream);
+  -webkit-text-stroke: calc(var(--u) * 1.05) var(--brown);
+  paint-order: stroke fill;
+  text-shadow: 0 calc(var(--u) * .5) 0 var(--brownDeep), 0 calc(var(--u) * .8) calc(var(--u) * .9) rgba(60, 25, 0, .35);
+}
+
+.tsRow { display: flex; align-items: flex-start; justify-content: center; margin-left: calc(var(--u) * 1.2); }
+.tsWatch { width: calc(var(--u) * 13.6); flex: none; margin-top: calc(var(--u) * -.4); margin-right: calc(var(--u) * -.3);
+           filter: drop-shadow(0 calc(var(--u) * .4) calc(var(--u) * .5) rgba(60, 25, 0, .3)); }
+.tsScroll { width: calc(var(--u) * 12.2); flex: none; margin-top: calc(var(--u) * 2.4); margin-left: calc(var(--u) * -1.6);
+            filter: drop-shadow(0 calc(var(--u) * .4) calc(var(--u) * .5) rgba(60, 25, 0, .3)); }
+
+.tsHead { margin: calc(var(--u) * 1.6) 0 0; font-weight: normal; line-height: 1; display: flex; flex-direction: column; }
+.tsLine1, .tsLine2 { display: flex; align-items: flex-start; white-space: nowrap; }
+.tsLine1 .tsWord { font-size: calc(var(--u) * 9.2); letter-spacing: calc(var(--u) * -.25); }
+.tsLine2 { margin-left: calc(var(--u) * 8.4); margin-top: calc(var(--u) * -1.6); align-items: center; }
+.tsLine2 .tsWord { font-size: calc(var(--u) * 8.8); letter-spacing: calc(var(--u) * -.25); margin-left: calc(var(--u) * 1.3); position: relative; top: calc(var(--u) * .7); }
+
+/* ---- 프로그램 배지: 광택 알약. 색은 config의 top/bottom/rim이 --top/--bottom/--rim으로 들어옴 ---- */
+.tsBadge {
+  --top: #ffe14d; --bottom: #f7a400; --rim: #ffcf2e; --anim: 300ms;
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  margin-left: calc(var(--u) * 11); margin-top: calc(var(--u) * -.2);
+  padding: calc(var(--u) * .9) calc(var(--u) * 2.3) calc(var(--u) * 1.2);
+  border-radius: 999px;
+  border: calc(var(--u) * .5) solid var(--brown);
+  background: linear-gradient(180deg, var(--top) 0%, var(--rim) 45%, var(--bottom) 100%);
+  box-shadow:
+    inset 0 calc(var(--u) * -.55) 0 rgba(120, 50, 0, .25),
+    inset 0 0 0 calc(var(--u) * .25) rgba(255, 255, 255, .35),
+    0 calc(var(--u) * .5) 0 var(--brownDeep),
+    0 calc(var(--u) * .9) calc(var(--u) * 1) rgba(60, 25, 0, .35);
+}
+.tsBadge::before {            /* 위쪽 하이라이트 (광택) */
+  content: ""; position: absolute; left: 12%; right: 12%; top: 9%; height: 38%;
+  border-radius: 999px; background: linear-gradient(180deg, rgba(255,255,255,.75), rgba(255,255,255,.1));
+  pointer-events: none;
+}
+.tsBadgeFace { display: inline-grid; position: relative; }
+.tsBadgeTxt {
+  grid-area: 1 / 1; text-align: center; visibility: hidden;
+  font-size: calc(var(--u) * 5); line-height: 1.05;
+  -webkit-text-stroke-width: calc(var(--u) * .75);
+  text-shadow: 0 calc(var(--u) * .3) 0 var(--brownDeep);
+}
+.tsBadgeTxt.on { visibility: visible; }
+.tsBadge.pop { animation: tsPop var(--anim) ease-out; }
+@keyframes tsPop {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(.8); }
+  75%  { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+/* ---- 빨간 디지털 "10분" ---- */
+.tsClock {
+  display: inline-flex; align-items: center;
+  padding: calc(var(--u) * .5) calc(var(--u) * 1.1) calc(var(--u) * .6) calc(var(--u) * .9);
+  border-radius: calc(var(--u) * 1.6);
+  background: linear-gradient(180deg, #3b211a, #24130e);
+  border: calc(var(--u) * .45) solid var(--brown);
+  box-shadow: inset 0 0 calc(var(--u) * 1.2) rgba(0,0,0,.6), 0 calc(var(--u) * .5) 0 var(--brownDeep),
+              0 calc(var(--u) * .8) calc(var(--u) * .9) rgba(60, 25, 0, .35);
+}
+.tsBlink { display: inline-flex; align-items: center; gap: calc(var(--u) * .5); animation: tsBlink 2.6s ease-in-out infinite; }
+.tsDigits { height: calc(var(--u) * 6); width: auto; overflow: visible; }
+.tsDigits .on  { fill: #ff3a2a; filter: drop-shadow(0 0 calc(var(--u) * .35) rgba(255, 50, 30, .9)); }
+.tsDigits .off { fill: #ff3a2a; opacity: .06; }
+.tsBun {
+  font-size: calc(var(--u) * 6.9); line-height: 1; color: #ff3a2a;
+  text-shadow: 0 0 calc(var(--u) * .4) rgba(255, 50, 30, .9), 0 0 calc(var(--u) * 1.2) rgba(255, 40, 20, .5);
+  background: repeating-linear-gradient(180deg, #ff4a35 0 calc(var(--u) * .9), #d8241a calc(var(--u) * .9) calc(var(--u) * 1.05));
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+@keyframes tsBlink {
+  0%, 55%, 100% { opacity: 1; }
+  75% { opacity: .35; }
+}
+
+/* ---- 부제: 크림색 알약 + 양옆 주황 반짝 표시 ---- */
+.tsSub {
+  position: relative; margin: calc(var(--u) * .1) 0 0;
+  padding: calc(var(--u) * .35) calc(var(--u) * 2.2) calc(var(--u) * .45); line-height: 1.15;
+  font-size: calc(var(--u) * 2.15); color: #3b1d0b; white-space: nowrap;
+  background: linear-gradient(180deg, #fffaf0, #f6e6c6);
+  border: calc(var(--u) * .25) solid var(--brown); border-radius: 999px;
+  box-shadow: 0 calc(var(--u) * .3) 0 var(--brownDeep), 0 calc(var(--u) * .5) calc(var(--u) * .8) rgba(60, 25, 0, .3);
+}
+.tsSub::before, .tsSub::after {
+  content: ""; position: absolute; top: -10%; width: calc(var(--u) * 2.4); height: 120%;
+  background:
+    linear-gradient(#f7731a, #f7731a) 0 18% / 100% calc(var(--u) * .45) no-repeat,
+    linear-gradient(#f7731a, #f7731a) 0 82% / 100% calc(var(--u) * .45) no-repeat;
+}
+.tsSub::before { right: calc(100% + var(--u) * .8); transform: skewY(-12deg); }
+.tsSub::after  { left: calc(100% + var(--u) * .8); transform: skewY(12deg); }
+
+/* ---- 이륙 준비! 버튼 ---- */
+.tsGo {
+  margin-top: auto; cursor: pointer; font-family: inherit;
+  font-size: calc(var(--u) * 3.8); line-height: 1;
+  padding: calc(var(--u) * 1.5) calc(var(--u) * 5.2) calc(var(--u) * 1.7);
+  -webkit-text-stroke-width: calc(var(--u) * .7);
+  text-shadow: 0 calc(var(--u) * .3) 0 var(--brownDeep);
+  border: calc(var(--u) * .45) solid #5e260a; border-radius: 999px;
+  background: linear-gradient(180deg, #ffb347 0%, #ff8a1f 50%, #ef620c 100%);
+  box-shadow:
+    inset 0 calc(var(--u) * .45) 0 rgba(255, 255, 255, .45),
+    inset 0 calc(var(--u) * -.6) 0 rgba(150, 50, 0, .3),
+    0 calc(var(--u) * .6) 0 #5e260a,
+    0 calc(var(--u) * 1) calc(var(--u) * 1.3) rgba(60, 25, 0, .35);
+  transition: transform .12s ease, filter .12s ease, box-shadow .12s ease;
+}
+.tsGo:hover { transform: translateY(calc(var(--u) * -.2)) scale(1.03); filter: brightness(1.07); }
+.tsGo:active {
+  transform: translateY(calc(var(--u) * .45)) scale(.99); filter: brightness(.97);
+  box-shadow: inset 0 calc(var(--u) * .45) 0 rgba(255, 255, 255, .35), inset 0 calc(var(--u) * -.4) 0 rgba(150, 50, 0, .3),
+              0 calc(var(--u) * .15) 0 #5e260a, 0 calc(var(--u) * .3) calc(var(--u) * .5) rgba(60, 25, 0, .3);
+}
+.tsGo:focus-visible { outline: calc(var(--u) * .4) solid #fff; outline-offset: calc(var(--u) * .4); }
+
+/* 움직임 줄이기: 배지는 JS가 애니메이션 없이 바꾸고, 깜빡임·버튼 움직임도 끔 */
+@media (prefers-reduced-motion: reduce) {
+  .tsBadge.pop, .tsBlink { animation: none; }
+  .tsGo, .tsGo:hover, .tsGo:active { transition: none; transform: none; }
+}
