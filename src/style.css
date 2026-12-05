@@ -75,7 +75,7 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 #resultBody .big { font-family: Consolas, monospace; font-size: 44px; font-weight: bold; }
 #resultBody .reason { color: #c0392b; font-weight: bold; }
 
-/* ---- 5단계: 퀴즈 (두루마리) · 카운트다운 · 효과 표시 ---- */
+/* ---- 5단계: 퀴즈 (두루마리) · 재개 대기 문구 · 효과 표시 ---- */
 #quiz { position: fixed; inset: 0; background: rgba(10,20,40,.55); display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 18px; padding: 24px; }
 #quiz.hidden { display: none; }
@@ -107,8 +107,10 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 #quizFoot.ok, #quizFoot.bad { font-size: 26px; font-weight: bold; }
 #quizFoot.ok { color: #7dffa8; }
 #quizFoot.bad { color: #ff8d84; }
-#countdown { position: fixed; top: 38%; width: 100%; text-align: center; color: #fff; font-size: 120px; font-weight: bold;
-             text-shadow: 0 4px 16px rgba(0,0,0,.6); pointer-events: none; font-family: Consolas, monospace; }
+#countdown { position: fixed; top: 36%; width: 100%; text-align: center; color: #fff; font-size: 96px; font-weight: 900;
+             text-shadow: 0 4px 18px rgba(0,0,0,.65); pointer-events: none; }
+#countdown.boost { color: #ffd23f; animation: quizFlash .35s ease-out forwards; }
+#countdown.slow { color: #ff8d84; font-size: 72px; animation: quizFlash .35s ease-out forwards; }
 #effectBadge { position: fixed; top: 52px; right: 12px; display: flex; flex-direction: column;
                align-items: flex-end; gap: 3px; pointer-events: none; color: #fff; font-weight: bold; }
 #effectBadge > div { font-size: 17px; padding: 3px 14px; border-radius: 14px; white-space: nowrap; }
@@ -151,3 +153,37 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 #rankBody table td:first-child { width: auto; }
 #rankBody tr.me { background: #fff6d6; font-weight: bold; }
 #rankBody .empty { padding: 20px; text-align: center; color: #888; }
+
+/* ---- 7단계: 구절 관리 ---- */
+#tabAdmin .vH { margin: 18px 0 8px; font-size: 17px; }
+#tabAdmin .vHelp summary { cursor: pointer; font-weight: bold; }
+#tabAdmin .vHelp pre { background: #fff; padding: 6px 10px; border-radius: 6px; margin: 6px 0; white-space: pre-wrap; }
+#vText { width: 100%; box-sizing: border-box; font: 14px/1.5 inherit; font-family: inherit; padding: 10px; border: 1px solid #ccd; border-radius: 8px; resize: vertical; }
+#tabAdmin .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+#tabAdmin .row .btn { flex: 0 0 auto; width: auto; padding: 8px 14px; font-size: 14px; }
+.vErrors { background: #fff1f0; border: 1px solid #f3b8b3; border-radius: 8px; padding: 8px 12px; margin-top: 10px; font-size: 13px; }
+.vErrors ul { margin: 6px 0 0; padding-left: 18px; }
+.vErrors li { margin-bottom: 4px; }
+.vWarn { background: #fff6d6; border-radius: 8px; padding: 8px 12px; margin: 8px 0; font-size: 13px; }
+.vTable { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+.vTable th { background: #eef1f6; padding: 6px; text-align: left; white-space: nowrap; }
+.vTable td { border-top: 1px solid #e3e6ec; padding: 5px; vertical-align: top; }
+.vTable td.body { line-height: 1.45; }
+.vTable input:not([type=checkbox]), .vTable textarea, .vTable select { width: 100%; box-sizing: border-box; font: inherit; padding: 4px 6px; border: 1px solid #ccd; border-radius: 5px; }
+.vTable textarea { resize: vertical; min-width: 260px; }
+.vTable td.st { width: 120px; font-size: 12px; }
+/* 구절 관리 탭이 열려 있으면 메뉴 창을 넓게 (표가 좁아지지 않게) */
+.panel.wide { max-width: 1040px; }
+.vTable select[data-k=program] { min-width: 80px; }
+.vTable input[data-k=reference] { min-width: 120px; }
+.vTable input[data-k=blankWord] { min-width: 80px; }
+.vTable input[data-k=blankWrong] { min-width: 150px; }
+.vTable tr.err td.st { color: #c0392b; }
+.vTable tr.dup td.st { color: #b9770e; }
+.vTable tr.new td.st { color: #1e8449; }
+.vTable tr.off td { color: #aaa; }
+.vTable tr.editing td { background: #f5f8ff; }
+.vTable td.acts { white-space: nowrap; }
+.link.danger { color: #c0392b; }
+#vMsg { min-height: 20px; }
+#programNote { font-size: 13px; margin-top: 4px; min-height: 0; }

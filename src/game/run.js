@@ -20,7 +20,7 @@ export function createRun() {
 
 // 판마다 새로: 통과한 고리, 퀴즈 맞힘/전체, 걸려 있는 부스터들 boosts = [{ remainS }] (하나마다 따로 끝남), 역부스터 slow = { remainS } | null
 function freshStats() {
-  return { collected: new Set(), quizCorrect: 0, quizTotal: 0, bonusMs: 0, boosts: [], slow: null, lastRing: null };
+  return { collected: new Set(), quizCorrect: 0, quizTotal: 0, bonusMs: 0, boosts: [], slow: null, lastRing: null, pausedMs: 0, pauseAt: 0 };
 }
 
 export function startRun(run, flight, destId, program) {
@@ -29,10 +29,19 @@ export function startRun(run, flight, destId, program) {
   Object.assign(run, { phase: 'ready', destId, program, startAt: 0, endAt: 0, reason: '', touchdown: null, ...freshStats() });
 }
 
-/** 실제로 흐른 시간 [ms]. 시작 전 0, 끝나면 고정 */
+/** 비행 시간 [ms]. 시작 전 0, 끝나면 고정. 퀴즈 답 뒤 재개 대기 시간(pausedMs)은 빼고 셈 */
 export function rawElapsedMs(run, now) {
   if (!run.startAt) return 0;
-  return (run.endAt || now) - run.startAt;
+  const t = run.endAt || now;
+  return t - run.startAt - run.pausedMs - (run.pauseAt ? t - run.pauseAt : 0);
+}
+
+/** 타이머 멈춤/재개 (퀴즈에 답한 순간 ~ 비행 재개). 이미 멈춰 있으면 그대로 */
+export function pauseTimer(run, now) { if (run.startAt && !run.pauseAt) run.pauseAt = now; }
+export function resumeTimer(run, now) {
+  if (!run.pauseAt) return;
+  run.pausedMs += now - run.pauseAt;
+  run.pauseAt = 0;
 }
 
 /** 기록 [ms] = 실제 시간 − 정답 보너스 (정답 1개마다 correctTimeBonusS초). 0 아래로는 안 내려감 */
@@ -47,7 +56,7 @@ export function elapsedMs(run, now) {
 export function stepRun(run, flight, input, dt, now) {
   if (!['ready', 'flying', 'rollout'].includes(run.phase)) return null;
 
-  // 부스터/역부스터: 남은 시간은 실제로 비행한 시간만큼 줄어듦 (퀴즈·카운트다운 중엔 그대로)
+  // 부스터/역부스터: 남은 시간은 실제로 비행한 시간만큼 줄어듦 (퀴즈·재개 대기 중엔 그대로)
   // 부스터는 하나마다 +boostBonusPerStack씩 더해짐 (여러 개 = 가중)
   flight.speedMul = run.slow ? B.slowSpeedMul : boostMul(run.boosts.length);
   flight.controlMul = run.slow ? B.slowControlMul : 1;

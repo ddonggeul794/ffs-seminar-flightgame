@@ -2,9 +2,10 @@
 import qrcode from 'qrcode-generator';
 import { createScene } from './game/scene.js';
 import { createFlightState, maxSpeedAt } from './game/flight.js';
-import { createRun, startRun, stepRun, elapsedMs, rawElapsedMs, destinationOf, recordQuizAnswer, startQuizEffect, boostMul, boostCountAfterCorrect } from './game/run.js';
+import { createRun, startRun, stepRun, elapsedMs, rawElapsedMs, destinationOf, recordQuizAnswer, startQuizEffect, boostMul, boostCountAfterCorrect, pauseTimer, resumeTimer } from './game/run.js';
 import { ringsWithin } from './game/rings.js';
-import { activeVerses } from './quiz/verses.js';
+import { activeVerses, loadVerses, versesLoading, versesError } from './supabase/verses.js';
+import { createAdminVerses } from './ui/adminVerses.js';
 import { createQuizDeck, canQuiz } from './quiz/quiz.js';
 import { createQuizView } from './ui/quizView.js';
 import { destinations, isOpen, headingToCompass } from './game/world.js';
@@ -83,7 +84,7 @@ function frame(now) {
       const ev = stepRun(run, flight, input, dt, now);
       if (ev === 'crash') onCrash();
       else if (ev === 'landed') onLanded();
-      else if (ev === 'ring') startQuiz(now);
+      else if (ev === 'ring' && upcoming) startQuiz(now);   // 구절이 없으면(upcoming 없음) 고리만 통과
     }
   }
   sendPhaseIfChanged(now);
@@ -118,7 +119,8 @@ function beginRun(destId, program) {
   startRun(run, flight, destId, program);
   view.setCollectedRings(run.collected);
   run.save = null;   // 착륙 기록 저장 상태 (한 판에 한 번만 저장)
-  deck = createQuizDeck(activeVerses(program));
+  const verses = activeVerses(program);
+  deck = canQuiz(verses) ? createQuizDeck(verses) : null;   // 판 도중 구절이 줄어도 그 판은 처음 읽은 것으로
   quiz = null;
   restartConfirmUntil = 0;
   prepareNextQuiz();
@@ -127,7 +129,8 @@ function beginRun(destId, program) {
 }
 
 // ---------------------------------------------------------------------
-// 퀴즈 (명세 5.9): 고리 통과 → 문제 → 결과 잠깐 → 3초 카운트다운 → 비행 재개 + 효과
+// 퀴즈 (명세 5.9): 고리 통과 → 문제(타이머 흐름) → 답 → 결과 0.5초 → "부스트 온!" 1초 → 비행 재개 + 효과
+// 답한 순간부터 재개까지(조정 시간)는 타이머가 멈춤 (2026-12-05 사용자 요청)
 // ---------------------------------------------------------------------
 // quiz = null | { id, q, stage: 'question' | 'result' | 'countdown', choice, correct, stacks, until [ms], n }
 // 다음 문제(upcoming)는 어느 고리를 지나든 나올 것으로 미리 정해 두고 폰에도 미리 보내 둠
@@ -142,7 +145,7 @@ const effectText = (ok, stacks) => ok
   : `🐢 역부스터 — 부스터가 사라지고 ${BO.slowDurationS}초 동안 속도 감소 + 조종 둔화`;
 
 function prepareNextQuiz() {
-  upcoming = { id: 'q' + (++quizSeq), q: deck.next() };
+  upcoming = deck ? { id: 'q' + (++quizSeq), q: deck.next() } : null;
   lastNextSend = 0;
 }
 function sendNextQuiz(now) {
@@ -169,6 +172,7 @@ function answerQuiz(choice) {
   quiz.correct = choice === quiz.q.answer;   // 정답 판정은 PC에서만
   quiz.stacks = quiz.correct ? boostCountAfterCorrect(run) : 0;   // 재개 후 부스터 개수
   recordQuizAnswer(run, quiz.correct);
+  pauseTimer(run, performance.now());
   quiz.stage = 'result';
   quiz.until = performance.now() + QZ.resultShowMs;
   quizView.showResult(quiz.q, choice, quiz.correct, effectText(quiz.correct, quiz.stacks), quiz.correct ? `🚀 부스터! −${QZ.correctTimeBonusS}초` : '🐢 역부스터');
@@ -178,15 +182,14 @@ function answerQuiz(choice) {
 
 function stepQuiz(now) {
   if (quiz.stage === 'result' && now >= quiz.until) {
-    quiz.stage = 'countdown';
-    quiz.until = now + QZ.countdownS * 1000;
-    quiz.n = -1;
+    quiz.stage = 'countdown';   // 재개 대기 (숫자 없이 "부스트 온!" 큰 글자)
+    quiz.until = now + QZ.resumeWaitMs;
+    quizView.showResume(quiz.correct);
   }
   if (quiz.stage === 'countdown') {
-    const n = Math.ceil((quiz.until - now) / 1000);
-    if (n !== quiz.n) { quiz.n = n; quizView.showCountdown(n); lastQuizSend = 0; }
     if (now >= quiz.until) {
       startQuizEffect(run, quiz.correct);   // 효과 시간은 재개한 순간부터
+      resumeTimer(run, now);
       quiz = null;
       quizView.hide();
       return;
@@ -206,7 +209,6 @@ function sendQuizToPhone() {
     phone.send({ t: 'quizResult', quizId: id, correct: quiz.correct, effect: quiz.correct ? 'boost' : 'slow', answer: q.answer,
       stacks: quiz.stacks, bonusS: quiz.correct ? QZ.correctTimeBonusS : 0, mul: quiz.correct ? +boostMul(quiz.stacks).toFixed(2) : BO.slowSpeedMul });
   }
-  if (quiz.stage === 'countdown' && quiz.n > 0) phone.send({ t: 'countdown', n: quiz.n });
 }
 
 // 새 판은 항상 스로틀 0에서 (폰 슬라이더도 0으로 내림)
@@ -499,12 +501,21 @@ function updateSetupUI() {
   $('nextBtn').textContent = ok ? '다음: 코스 선택 →' : '폰을 먼저 연결하고 폰에서 "시작"을 누르세요';
 
   // 구절이 4개 미만인 프로그램은 퀴즈(A·C)를 만들 수 없어 고를 수 없음 (명세 5.9)
+  // 구절은 7단계부터 서버(운영자가 올린 것). 오프라인 모드는 예시 구절
+  const usable = p => canQuiz(activeVerses(p));
+  const usableList = [...programTabs].map(t => t.dataset.program).filter(usable);
+  if (!usable(choice.program) && usableList.length) choice.program = usableList[0];   // 고를 수 없는 프로그램이면 되는 것으로
   for (const t of programTabs) {
-    const ok = canQuiz(activeVerses(t.dataset.program));
+    const ok = usable(t.dataset.program);
     t.disabled = !ok;
     t.title = ok ? '' : `출제할 구절이 ${QZ.minVerses}개 미만이에요`;
     t.classList.toggle('active', t.dataset.program === choice.program);
   }
+  const off = [...programTabs].filter(t => t.disabled).map(t => t.textContent);
+  const note = versesLoading() ? '구절을 불러오는 중...'
+    : versesError() ? `${versesError()} — 메뉴를 다시 열면 다시 시도해요`
+    : off.length ? `${off.join('·')}: 출제할 구절이 ${QZ.minVerses}개 미만이라 아직 고를 수 없어요${account.isAdmin ? ' (구절 관리 탭에서 올려 주세요)' : ''}` : '';
+  if ($('programNote').textContent !== note) $('programNote').textContent = note;
   renderDestList();
   const same = mode === choice.mode && run.destId === choice.dest && run.program === choice.program;
   $('resumeBtn').style.display = runInProgress() && same ? '' : 'none';
@@ -523,9 +534,12 @@ function showTab(name) {
   if (name === 'admin' && !account.isAdmin) name = 'fly';
   tab = name;
   for (const [k, id] of Object.entries(TAB_SECTIONS)) $(id).style.display = k === tab ? '' : 'none';
+  document.querySelector('#setup > .panel').classList.toggle('wide', tab === 'admin');
   for (const b of document.querySelectorAll('#mainTabs [data-tab]')) b.classList.toggle('active', b.dataset.tab === tab);
   if (tab === 'rank') ranking.show(choice.program, choice.dest);
+  if (tab === 'admin') adminVerses.show();
 }
+const adminVerses = createAdminVerses({ onChanged: () => loadVerses().then(updateSetupUI) });
 for (const b of document.querySelectorAll('#mainTabs [data-tab]')) b.onclick = () => showTab(b.dataset.tab);
 
 let userBarKey = '';
@@ -555,8 +569,9 @@ $('logoutBtn').onclick = async () => {
 // 로그인 흐름: 서버 설정이 있으면 로그인(게스트 가능)부터. 로그인되면 내 최고 기록을 읽고 메인 화면
 const login = createLogin();
 account.onChange = async () => {
-  if (account.user) { login.hide(); updateSetupUI(); await loadMyBests(); }   // 이름 줄은 바로, 최고 기록은 읽어 온 뒤
+  if (account.user) { login.hide(); updateSetupUI(); await Promise.all([loadMyBests(), loadVerses()]); }   // 이름 줄은 바로, 최고 기록·구절은 읽어 온 뒤
   else login.show();
+  if (tab === 'admin' && !account.isAdmin) showTab('fly');   // 운영자가 아닌 계정으로 바뀌면 관리 화면 닫기
   updateSetupUI();
 };
 
@@ -574,6 +589,7 @@ function openSetup(atStep = 1) {
   if (mode) choice.mode = mode;
   step = atStep === 2 && sources[choice.mode].ready ? 2 : 1;
   $('result').classList.add('hidden');
+  if (account.user) loadVerses().then(updateSetupUI);   // 운영자가 그 사이 바꿨을 수 있으니 메뉴를 열 때마다 다시 읽음
   updateSetupUI();
   setup.classList.remove('hidden');
 }
@@ -582,8 +598,8 @@ function closeSetup() {
   document.activeElement?.blur();   // 버튼에 포커스가 남으면 Space/Enter가 버튼을 눌러버림
   keyboard.enabled = true;          // R(다시 시작)은 폰 모드에서도 받음. 조종은 mode가 keyboard일 때만 씀
   paused = false;
-  // 메뉴를 연 사이 카운트다운이 끝나 있으면 갑자기 재개되므로 카운트다운을 처음부터
-  if (quiz?.stage === 'countdown') { quiz.until = performance.now() + QZ.countdownS * 1000; quiz.n = -1; }
+  // 메뉴를 연 사이 재개 대기가 끝나 있으면 갑자기 재개되므로 대기를 처음부터 (타이머는 계속 멈춤)
+  if (quiz?.stage === 'countdown') { quiz.until = performance.now() + QZ.resumeWaitMs; quizView.showResume(quiz.correct); }
   if (run.phase === 'landed' || run.phase === 'gameover') showResult();
 }
 
@@ -610,4 +626,4 @@ updateSetupUI();
 if (supabase) initAccount();
 
 // 개발 서버에서만: 브라우저 자동 테스트용 (배포 빌드에는 안 들어감)
-if (import.meta.env.DEV) window.__game = { flight, run, keyboard, phone, ringsWithin, onLanded, get quiz() { return quiz; } };
+if (import.meta.env.DEV) window.__game = { flight, run, keyboard, phone, ringsWithin, onLanded, account, get quiz() { return quiz; } };

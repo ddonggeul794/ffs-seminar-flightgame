@@ -12,26 +12,35 @@ export const account = {
 // 로그인 상태가 바뀔 때마다 프로필을 다시 읽음 (카카오 로그인은 페이지가 돌아오면서 여기로 들어옴)
 export async function initAccount() {
   if (!supabase) return;
-  supabase.auth.onAuthStateChange((event, session) => {
+  supabase.auth.onAuthStateChange(() => {
     // 콜백 안에서 바로 다른 supabase 호출을 기다리면 막힐 수 있어서 다음 틱으로 미룸
-    setTimeout(() => setUser(session?.user ?? null), 0);
+    setTimeout(refreshAccount, 0);
   });
-  const { data } = await supabase.auth.getSession();
-  await setUser(data.session?.user ?? null);
+  await refreshAccount();
 }
 
-async function setUser(user) {
-  if (user?.id === account.user?.id && account.profile) { account.user = user; return; }
-  account.user = user;
-  account.profile = null;
+// 알림이 거의 동시에 여러 번 오면 늦게 온 옛 상태가 새 상태를 덮어쓸 수 있음 (게스트로 들어왔는데 로그인 창이 다시 뜨던 버그)
+// → 알림 내용 대신 항상 지금 세션을 다시 읽고, 가장 마지막 호출만 반영
+let refreshSeq = 0;
+async function refreshAccount() {
+  const my = ++refreshSeq;
+  const { data } = await supabase.auth.getSession();
+  if (my !== refreshSeq) return;
+  const user = data.session?.user ?? null;
+  if (user && user.id === account.user?.id && account.profile) { account.user = user; return; }   // 토큰 갱신 등: 그대로
+  let profile = null;
   if (user) {
     // 가입 직후엔 트리거가 프로필을 만드는 중일 수 있어서 몇 번 다시 시도
-    for (let i = 0; i < 5 && !account.profile; i++) {
-      const { data } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
-      account.profile = data;
-      if (!data) await new Promise(r => setTimeout(r, 400));
+    for (let i = 0; i < 5 && !profile; i++) {
+      const res = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
+      if (my !== refreshSeq) return;
+      profile = res.data;
+      if (!profile) await new Promise(r => setTimeout(r, 400));
     }
   }
+  if (my !== refreshSeq) return;
+  account.user = user;
+  account.profile = profile;
   account.onChange();
 }
 

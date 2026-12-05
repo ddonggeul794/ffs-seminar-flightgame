@@ -23,7 +23,6 @@ const state = {
   confirmRestart: false,       // 다시 시작 확인 창이 떠 있나
   picked: null,                // 내가 고른 번호 (PC 결과가 올 때까지 다시 보냄)
   quizResult: null,            // { quizId, correct, effect, answer }
-  countdown: 0,                // 재개 카운트다운 숫자
 };
 
 const tilt = createTilt();
@@ -105,9 +104,6 @@ function onMessage(msg) {
         state.quizResult = msg;
         renderQuizResult();
       }
-      break;
-    case 'countdown':
-      state.countdown = msg.n;
       break;
     case 'throttleReset':   // 새 판·다시 시작: 슬라이더를 0으로
       state.throttle = 0;
@@ -303,7 +299,7 @@ document.addEventListener('visibilitychange', () => {
 // 화면 표시
 // =====================================================================
 let warnText = '';
-const PHASE_LABEL = { lobby: 'PC: 대기 중', flying: '비행 중', gameover: '💥 추락', quiz: '퀴즈', countdown: '재개 준비', result: '도착!' };
+const PHASE_LABEL = { lobby: 'PC: 대기 중', flying: '비행 중', gameover: '💥 추락', quiz: '퀴즈', countdown: '곧 재개', result: '도착!' };
 
 function draw() {
   const connected = !!(conn && conn.open);
@@ -330,12 +326,15 @@ function draw() {
   $('restartConfirm').classList.toggle('show', state.confirmRestart);
   $('restartBtn').classList.toggle('confirm', state.confirmRestart);
 
-  // 퀴즈 화면은 PC가 퀴즈 단계일 때만. 카운트다운 중엔 조종기 위에 숫자 (손이 슬라이더를 만질 수 있게)
+  // 퀴즈 화면은 PC가 퀴즈 단계일 때만. 재개 대기 중엔 조종기 위에 "부스트 온!" (손이 슬라이더를 만질 수 있게)
   $('quizScreen').classList.toggle('show', connected && state.phase === 'quiz' && !!state.quiz);
-  const cd = connected && state.phase === 'countdown' && state.countdown > 0;
+  // 재개 대기 1초: 숫자 없이 "부스트 온!" (결과를 못 받았으면 "곧 재개")
+  const cd = connected && state.phase === 'countdown';
   $('countdown').classList.toggle('show', cd);
   if (cd) {
-    const html = `${state.countdown}<small>폰을 수평으로 · 스로틀 확인</small>`;
+    const ok = state.quizResult?.correct;
+    const big = ok === true ? '🚀 부스트 온!' : ok === false ? '🐢 역부스터' : '곧 재개';
+    const html = `<span class="${ok === false ? 'slow' : 'boost'}">${big}</span><small>폰을 수평으로 · 스로틀 확인</small>`;
     if ($('countdown').innerHTML !== html) $('countdown').innerHTML = html;
   }
 

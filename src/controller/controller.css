@@ -82,6 +82,9 @@ button { font: inherit; color: inherit; touch-action: none; }
              font-size: 110px; font-weight: bold; color: #fff; text-shadow: 0 4px 16px #000; }
 #countdown.show { display: flex; }
 #countdown small { font-size: 18px; font-weight: normal; }
+#countdown span { font-size: 64px; font-weight: 900; }
+#countdown .boost { color: #ffd23f; }
+#countdown .slow { color: #ff8d84; }
 
 /* ---- 다시 시작 확인 창: 화면 전체를 덮고(누르면 취소), 다시 시작 버튼만 위로 올려 한 번 더 누를 수 있게 ---- */
 #restartConfirm { display: none; position: fixed; inset: 0; z-index: 6; background: rgba(0,0,0,.6);

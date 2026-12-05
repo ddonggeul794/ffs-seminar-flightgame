@@ -141,10 +141,10 @@
     "obstacleMarginM": 15
   },
   "quiz": {
-    "_설명": "퀴즈 진행 (명세 5.9). 답하면 resultShowMs 동안 결과 + \"부스터!\" 효과, 그다음 countdownS초 카운트다운하고 재개. 정답 1개마다 기록에서 correctTimeBonusS초를 뺌 (오답은 더하지 않음). 구절이 minVerses개 미만인 프로그램은 고를 수 없음",
+    "_설명": "퀴즈 진행 (명세 5.9, 2026-12-05 변경). 답하면 resultShowMs 동안 결과, 그다음 resumeWaitMs 동안 \"부스트 온!\" 큰 글자(숫자 카운트다운 없음)하고 재개. 답한 순간부터 재개까지는 타이머가 멈춤. 정답 1개마다 기록에서 correctTimeBonusS초를 뺌 (오답은 더하지 않음). 구절이 minVerses개 미만인 프로그램은 고를 수 없음",
     "resultShowMs": 500,
     "correctTimeBonusS": 5,
-    "countdownS": 3,
+    "resumeWaitMs": 1000,
     "minVerses": 4,
     "resendMs": 500
   },

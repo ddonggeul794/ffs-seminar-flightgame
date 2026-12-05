@@ -1,4 +1,4 @@
-// PC 퀴즈 화면 (명세 5.9): 두루마리 위에 문제, 아래에 1~4번 선지. 결과 표시, 3초 카운트다운
+// PC 퀴즈 화면 (명세 5.9): 두루마리 위에 문제, 아래에 1~4번 선지. 결과 표시, 재개 전 1초 "부스트 온!"
 // 버튼 4개는 한 번만 만들고 글자·상태만 바꿈 (매번 새로 만들면 누르는 도중 교체돼 클릭이 사라짐)
 const TYPE_LABEL = { A: '장절 맞히기', B: '빈칸 채우기', C: '구절 고르기' };
 
@@ -46,15 +46,20 @@ export function createQuizView({ onChoice }) {
       foot.className = correct ? 'ok' : 'bad';
       foot.textContent = (correct ? '⭕ 정답! ' : '❌ 오답 ') + effectText;
     },
-    showCountdown(n) {
+    /** 재개 대기: 숫자 대신 큰 글자 (정답 = 부스트 온!, 오답 = 역부스터) */
+    showResume(correct) {
       root.classList.add('hidden');
       flash.className = '';
-      countdown.textContent = n > 0 ? String(n) : '';
+      countdown.textContent = correct ? '🚀 부스트 온!' : '🐢 역부스터';
+      countdown.className = '';
+      void countdown.offsetWidth;
+      countdown.className = correct ? 'boost' : 'slow';
     },
     hide() {
       root.classList.add('hidden');
       flash.className = '';
       countdown.textContent = '';
+      countdown.className = '';
     },
   };
 }
