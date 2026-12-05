@@ -72,10 +72,10 @@ export function stepRun(run, flight, input, dt, now) {
   const ev = stepFlight(flight, input, dt);
   let result = null;
 
-  // 기록 시작: 스로틀을 올려 속도 > 0인 순간
+  // 기록 시작: 스로틀을 올려 속도 > 0인 순간 (멀티는 출발 신호 때 race.js가 startAt을 먼저 정해 둠 → 그대로 둠)
   if (run.phase === 'ready' && flight.speed > 0) {
     run.phase = 'flying';
-    run.startAt = now;
+    run.startAt = run.startAt || now;
     result = 'start';
   }
 

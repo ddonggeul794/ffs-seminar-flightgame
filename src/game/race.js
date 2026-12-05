@@ -8,6 +8,7 @@
 // - 아이템은 PC가 관리 (폰은 보여주기·사용 요청만). 얼음·저길보세요 대상 = 나를 뺀, 아직 날고 있는 사람 중 내 번호 활주로까지 가장 가까운 사람
 //   대상이 퀴즈 중(또는 얼음·회전 중)이면 끝난 뒤 걸림. 얼어 있는데 얼음을 또 맞으면 남은 시간을 iceS초로 다시 채움
 // - 충돌·착륙 실패·시간 초과는 그 사람만 끝. 끝난 사람은 폰의 "관전 모드로 전환"으로 날고 있는 사람을 따라봄
+// - 기록(타이머)은 출발 카운트다운이 끝난 순간 모두 같이 시작 (2026-12-06 사용자 요청 — 스로틀을 늦게 올려도 시간은 흐름)
 // - 제한 시간 = 목표 시간 × timeLimitMultiplier, 출발 신호부터
 import { createPlayer, resetPlayerQuiz, syncPose } from './player.js';
 import { createFixedStep, capturePose, lerpPose } from './loop.js';
@@ -355,7 +356,10 @@ export function createRace({ view, hud, sfx }) {
       if (r.phase === 'countdown') {
         const n = Math.max(0, Math.ceil((r.goAt - now) / 1000));
         if (n !== r.lastCount) { r.lastCount = n; sfx.count(n === 0); }
-        if (now >= r.goAt) r.phase = 'racing';
+        if (now >= r.goAt) {
+          r.phase = 'racing';
+          for (const p of r.players) p.run.startAt = r.goAt;   // 모두 같은 순간부터 기록
+        }
       }
       if (r.phase === 'racing') {
         // 제한 시간: 아직 끝나지 않은 사람은 시간 초과
