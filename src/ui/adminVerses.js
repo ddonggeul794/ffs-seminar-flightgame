@@ -2,7 +2,7 @@
 // 회차: 예배·세미나 = 날짜(261202), 밀크 = 화(1화). 같은 장절도 회차가 다르면 따로 저장
 // 이 화면은 사용자가 누를 때만 다시 그림 (주기적으로 다시 그리면 입력 중인 칸이 사라짐)
 import { parseVerseText, verseProblem, splitWords, PROGRAM_NAMES, LIMITS } from '../quiz/parseVerses.js';
-import { fetchAllVerses, saveVerses, updateVerse, deleteVerse, setSetTitle } from '../supabase/verses.js';
+import { fetchAllVerses, saveVerses, updateVerse, deleteVerse, deleteVerses, setSetTitle } from '../supabase/verses.js';
 import { normalizeSet, setName, sortSets, defaultSet, isDateProgram } from '../quiz/verseSets.js';
 import gameplay from '../../config/gameplay.json';
 
@@ -27,6 +27,7 @@ export function createAdminVerses({ onChanged }) {
   let listProgram = 'seminar';
   const listSets = {};          // 프로그램마다 목록에서 보고 있는 회차 ('' = 전체)
   let editingId = null;
+  const picked = new Set();     // 목록에서 한꺼번에 지우려고 고른 구절 id (지금 보이는 줄만)
 
   const say = (t, cls = '') => { msgEl.textContent = t; msgEl.className = 'status ' + cls; };
   const existing = r => all.find(v => v.program === r.program && v.set_label === r.setLabel && v.reference === r.reference);
@@ -181,7 +182,7 @@ export function createAdminVerses({ onChanged }) {
 
   // ---------------- 목록 ----------------
   for (const b of document.querySelectorAll('#vProgTabs [data-program]')) {
-    b.onclick = () => { listProgram = b.dataset.program; editingId = null; renderList(); };
+    b.onclick = () => { listProgram = b.dataset.program; editingId = null; picked.clear(); renderList(); };
   }
 
   async function refreshList() {
@@ -216,20 +217,51 @@ export function createAdminVerses({ onChanged }) {
       ${cur !== '' ? `<span class="setTitleLine">제목: <b>${esc(savedTitle(listProgram, cur)) || '<span class="dim">없음</span>'}</b>
         <button class="link" data-act="editTitle">제목 바꾸기</button></span>` : ''}</div>`;
     const rows = cur === '' ? inProg : inProg.filter(v => v.set_label === cur);
+    for (const id of [...picked]) if (!rows.some(v => v.id === id)) picked.delete(id);   // 안 보이는(지워졌거나 다른 회차) 것은 빼기
     if (cur !== '' && count(cur, true) < MIN) {
       html += `<div class="vWarn">이 회차는 출제 켜진 구절이 ${count(cur, true)}개라 플레이할 때 고를 수 없어요 (${MIN}개 이상 필요)</div>`;
     }
-    html += `<table class="vTable"><tr><th>출제</th>${cur === '' ? '<th>회차</th>' : ''}<th>장절</th><th>본문</th><th>빈칸</th><th></th></tr>${
+    // 한꺼번에 지우기: 줄마다 고르기 칸 + 선택 삭제, 회차를 골랐으면 회차 전체 삭제
+    html += `<div class="row vBulk"><button class="btn secondary danger" data-act="delPicked" disabled></button>
+      ${cur !== '' ? `<button class="btn secondary danger" data-act="delSet">이 회차 전체 삭제 (${count(cur)}개)</button>` : ''}</div>`;
+    html += `<table class="vTable"><tr><th><input type="checkbox" data-act="pickAll" title="모두 고르기"></th><th>출제</th>${cur === '' ? '<th>회차</th>' : ''}<th>장절</th><th>본문</th><th>빈칸</th><th></th></tr>${
       rows.map(v => v.id === editingId ? editRow(v) : viewRow(v, cur === '')).join('')}</table>`;
     listEl.innerHTML = html;
+    updateBulk();
+  }
+  // 선택 삭제 버튼 글자·모두 고르기 칸만 갱신 (표를 다시 그리지 않음 — 고치는 중인 칸 유지)
+  function updateBulk() {
+    const b = listEl.querySelector('[data-act=delPicked]');
+    if (!b) return;
+    b.textContent = `고른 구절 삭제 (${picked.size}개)`;
+    b.disabled = !picked.size;
+    const boxes = [...listEl.querySelectorAll('input[data-act=pick]')];
+    const allBox = listEl.querySelector('[data-act=pickAll]');
+    allBox.checked = boxes.length > 0 && boxes.every(x => x.checked);
+    allBox.indeterminate = !allBox.checked && boxes.some(x => x.checked);
+  }
+  async function bulkDelete(ids, what) {
+    if (!ids.length) return;
+    if (!confirm(`${what} ${ids.length}개를 지울까요? 되돌릴 수 없어요.
+(이미 남은 기록의 퀴즈 점수는 그대로예요)`)) return;
+    say('지우는 중...');
+    try {
+      const n = await deleteVerses(ids);
+      picked.clear();
+      editingId = null;
+      say(`${n}개 지웠어요`, 'ok');
+      await refreshList(); onChanged();
+    } catch (err) { say(err.message, 'bad'); }
   }
   const viewRow = (v, showSet) => `<tr data-id="${v.id}" class="${v.active ? '' : 'off'}">
+    <td><input type="checkbox" data-act="pick"${picked.has(v.id) ? ' checked' : ''} title="한꺼번에 지울 구절로 고르기"></td>
     <td><input type="checkbox" data-act="toggle"${v.active ? ' checked' : ''} title="출제 켜기/끄기"></td>
     ${showSet ? `<td>${esc(setName(v.program, v.set_label))}${v.set_title ? `<br><span class="dim">${esc(v.set_title)}</span>` : ''}</td>` : ''}
     <td>${esc(v.reference)}</td><td class="body">${esc(v.body)}</td>
     <td>${v.blank_word ? `${esc(v.blank_word)}<br><span class="dim">✕ ${esc(v.blank_wrong?.join(', '))}</span>` : '<span class="dim">-</span>'}</td>
     <td class="acts"><button class="link" data-act="edit">고치기</button> <button class="link danger" data-act="del">삭제</button></td></tr>`;
   const editRow = v => `<tr data-id="${v.id}" class="editing">
+    <td></td>
     <td colspan="${listSets[listProgram] === '' ? 2 : 1}"><select data-k="program">${progOptions(v.program)}</select>
         <input data-k="setLabel" value="${esc(v.set_label)}" placeholder="회차" maxlength="8"></td>
     <td><input data-k="reference" value="${esc(v.reference)}" maxlength="${LIMITS.referenceMax}"></td>
@@ -242,11 +274,34 @@ export function createAdminVerses({ onChanged }) {
     if (e.target.dataset.act !== 'pickSet') return;
     listSets[listProgram] = e.target.value;
     editingId = null;
+    picked.clear();
     renderList();
   });
 
   listEl.addEventListener('click', async e => {
-    if (e.target.dataset.act === 'editTitle') {
+    const a = e.target.dataset.act;
+    if (a === 'pick') {
+      const id = e.target.closest('tr[data-id]').dataset.id;
+      e.target.checked ? picked.add(id) : picked.delete(id);
+      updateBulk();
+      return;
+    }
+    if (a === 'pickAll') {
+      for (const x of listEl.querySelectorAll('input[data-act=pick]')) {
+        x.checked = e.target.checked;
+        const id = x.closest('tr[data-id]').dataset.id;
+        e.target.checked ? picked.add(id) : picked.delete(id);
+      }
+      updateBulk();
+      return;
+    }
+    if (a === 'delPicked') { await bulkDelete([...picked], '고른 구절'); return; }
+    if (a === 'delSet') {
+      const label = listSets[listProgram];
+      await bulkDelete(all.filter(v => v.program === listProgram && v.set_label === label).map(v => v.id), `${setText(listProgram, label, savedTitle(listProgram, label))} 회차 구절 전부`);
+      return;
+    }
+    if (a === 'editTitle') {
       const label = listSets[listProgram], old = savedTitle(listProgram, label);
       const t = prompt(`${setText(listProgram, label)} 회차 제목 (${LIMITS.titleMax}자까지, 비우면 제목 없음)`, old);
       if (t == null) return;

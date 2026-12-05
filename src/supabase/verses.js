@@ -98,4 +98,17 @@ export async function deleteVerse(id) {
   if (error) throw new Error(permissionText(error) ?? '삭제 실패: ' + error.message);
 }
 
+/** 여러 구절 한 번에 지우기. 반환: 지운 개수 */
+export async function deleteVerses(ids) {
+  let n = 0;
+  // id 목록이 주소에 들어가서 너무 길어지지 않게 100개씩
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase.from('verses').delete().in('id', ids.slice(i, i + 100)).select('id');
+    if (error) throw new Error((permissionText(error) ?? '삭제 실패: ' + error.message) + (n ? ` (${n}개는 이미 지워졌어요)` : ''));
+    if (!data?.length) throw new Error('운영자만 구절을 지울 수 있어요');
+    n += data.length;
+  }
+  return n;
+}
+
 const permissionText = e => /row-level security|permission denied/i.test(e.message) ? '운영자만 구절을 바꿀 수 있어요' : null;

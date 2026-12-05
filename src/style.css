@@ -212,3 +212,6 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 .vSetTitle > span:first-child { min-width: 90px; font-weight: bold; }
 .vSetTitle input { flex: 1; min-width: 200px; }
 .setTitleLine { margin-left: 10px; font-size: 14px; }
+.btn.danger { background: #c0392b; }
+.btn.danger:disabled { opacity: .4; cursor: not-allowed; }
+.vBulk { margin: 6px 0; }
