@@ -1,4 +1,4 @@
-// 폰 컨트롤러: 기울기·스로틀을 PeerJS로 PC에 보냄 (명세 5.4, 6장)
+// 폰 컨트롤러: 기울기·스로틀을 PeerJS로 PC에 보냄, 고리를 지나면 퀴즈 화면 (명세 5.4, 5.9, 6장)
 import Peer from 'peerjs';
 import { createTilt, applyDeadzone, screenAngle } from './tilt.js';
 import { PROTOCOL_VERSION, CONNECT_OPTIONS, normalizeRoomCode, roomPeerId } from '../net/protocol.js';
@@ -18,6 +18,10 @@ const state = {
   phase: '',
   connError: '',
   resetId: 0,                  // PC가 보낸 스로틀 0 요청 번호 (input에 rid로 돌려줌)
+  quiz: null,                  // 지금 문제 { quizId, type, title, prompt, choices }
+  picked: null,                // 내가 고른 번호 (PC 결과가 올 때까지 다시 보냄)
+  quizResult: null,            // { quizId, correct, effect, answer }
+  countdown: 0,                // 재개 카운트다운 숫자
 };
 
 const tilt = createTilt();
@@ -83,6 +87,23 @@ function onMessage(msg) {
     case 'state':
       state.phase = msg.phase;
       break;
+    case 'quiz':   // 같은 문제가 여러 번 올 수 있음 (PC가 다시 보냄) → 새 quizId일 때만 화면을 새로 그림
+      if (state.quiz?.quizId !== msg.quizId && Array.isArray(msg.choices)) {
+        state.quiz = msg;
+        state.picked = null;
+        state.quizResult = null;
+        renderQuiz();
+      }
+      break;
+    case 'quizResult':
+      if (state.quiz?.quizId === msg.quizId && !state.quizResult) {
+        state.quizResult = msg;
+        renderQuizResult();
+      }
+      break;
+    case 'countdown':
+      state.countdown = msg.n;
+      break;
     case 'throttleReset':   // 새 판·다시 시작: 슬라이더를 0으로
       state.throttle = 0;
       state.resetId = msg.id;
@@ -144,6 +165,54 @@ tapButton($('zeroBtn'), () => { tilt.zero(); state.roll = state.pitch = 0; send(
 tapButton($('restartBtn'), () => { send({ t: 'restart' }); navigator.vibrate?.(40); });
 
 addEventListener('contextmenu', e => e.preventDefault());   // 롱프레스 메뉴 방지
+
+// =====================================================================
+// 퀴즈 (정답 판정은 PC가 함. 폰은 고른 번호만 보냄)
+// =====================================================================
+const quizButtons = [...document.querySelectorAll('#qChoices button')];
+for (const b of quizButtons) {
+  // 긴 선지는 버튼 안에서 스크롤할 수 있어서 pointerdown이 아니라 click(손을 뗀 순간)으로 받음
+  b.addEventListener('click', () => {
+    if (!state.quiz || state.picked != null || state.quizResult) return;
+    state.picked = +b.dataset.i;
+    b.classList.add('picked');
+    $('qResult').className = '';
+    $('qResult').textContent = '확인 중...';
+    sendAnswer();
+    navigator.vibrate?.(30);
+  });
+}
+function sendAnswer() {
+  if (state.quiz && state.picked != null) send({ t: 'answer', quizId: state.quiz.quizId, choice: state.picked });
+}
+// 답이 빠졌을 수 있으니 결과가 올 때까지 다시 보냄
+setInterval(() => { if (state.picked != null && !state.quizResult && state.phase === 'quiz') sendAnswer(); }, 400);
+
+function renderQuiz() {
+  const q = state.quiz;
+  $('quizScreen').dataset.type = q.type;
+  $('qTitle').textContent = q.title ?? '';
+  $('qPrompt').textContent = q.prompt ?? '';
+  $('qPaper').scrollTop = 0;
+  quizButtons.forEach((b, i) => {
+    b.innerHTML = `<span class="num">${i + 1}</span><span class="txt"></span>`;
+    b.querySelector('.txt').textContent = q.choices[i] ?? '';
+    b.style.visibility = q.choices[i] == null ? 'hidden' : '';
+    b.className = '';
+    b.scrollTop = 0;
+  });
+  $('qResult').className = '';
+  $('qResult').textContent = '답을 누르세요 · 타이머는 계속 흐르고 있어요';
+}
+function renderQuizResult() {
+  const r = state.quizResult;
+  quizButtons.forEach((b, i) => {
+    b.classList.toggle('right', i === r.answer);
+    b.classList.toggle('wrong', i === state.picked && !r.correct);
+  });
+  $('qResult').className = r.correct ? 'ok' : 'bad';
+  $('qResult').textContent = r.correct ? '⭕ 정답! 🚀 부스터' : '❌ 오답 🐢 역부스터 (속도 감소 + 조종 둔화)';
+}
 
 // =====================================================================
 // 시작: 전체화면 → 가로 고정 → 센서 → 화면 꺼짐 방지 → 연결
@@ -229,6 +298,15 @@ function draw() {
     w = `기울기 센서 값이 안 들어옵니다 [보안 ${window.isSecureContext ? 'O' : 'X'} · 방향 ${d.orientation} · 동작 ${d.motion} · 각도 ${screenAngle()}°]`;
   }
   $('warn').textContent = w;
+
+  // 퀴즈 화면은 PC가 퀴즈 단계일 때만. 카운트다운 중엔 조종기 위에 숫자 (손이 슬라이더를 만질 수 있게)
+  $('quizScreen').classList.toggle('show', connected && state.phase === 'quiz' && !!state.quiz);
+  const cd = connected && state.phase === 'countdown' && state.countdown > 0;
+  $('countdown').classList.toggle('show', cd);
+  if (cd) {
+    const html = `${state.countdown}<small>폰을 수평으로 · 스로틀 확인</small>`;
+    if ($('countdown').innerHTML !== html) $('countdown').innerHTML = html;
+  }
 
   requestAnimationFrame(draw);
 }

@@ -74,3 +74,44 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 #resultBody { font-size: 16px; line-height: 1.8; margin-top: 10px; }
 #resultBody .big { font-family: Consolas, monospace; font-size: 44px; font-weight: bold; }
 #resultBody .reason { color: #c0392b; font-weight: bold; }
+
+/* ---- 5단계: 퀴즈 (두루마리) · 카운트다운 · 효과 표시 ---- */
+#quiz { position: fixed; inset: 0; background: rgba(10,20,40,.55); display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 18px; padding: 24px; }
+#quiz.hidden { display: none; }
+#quiz .scroll { width: min(820px, 92vw); display: flex; flex-direction: column; align-items: stretch;
+                filter: drop-shadow(0 10px 24px rgba(0,0,0,.45)); }
+#quiz .rod { height: 22px; margin: 0 -18px; border-radius: 11px;
+             background: linear-gradient(#7a4a22, #c98b4f 40%, #8a5426 70%, #5e3618); }
+#quiz .paper { background: radial-gradient(ellipse at center, #fbf1d6 55%, #ecd9a8 100%);
+               color: #3b2a14; padding: 22px 36px 26px; text-align: center; font-family: "Batang", "Malgun Gothic", serif;
+               border-left: 2px solid #d9c08a; border-right: 2px solid #d9c08a; }
+#quizType { display: inline-block; font-size: 13px; font-family: "Malgun Gothic", sans-serif; color: #fff;
+            background: #8a5426; border-radius: 10px; padding: 2px 10px; }
+#quizTitle { font-size: 20px; font-weight: bold; margin: 10px 0 12px; font-family: "Malgun Gothic", sans-serif; }
+#quizPrompt { font-size: 24px; line-height: 1.6; white-space: pre-line; max-height: 34vh; overflow-y: auto; }
+#quiz[data-type="C"] #quizPrompt { font-size: 38px; font-weight: bold; }
+#quizChoices { width: min(820px, 92vw); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#quizChoices button { display: flex; gap: 10px; align-items: center; text-align: left; padding: 12px 14px;
+                      font: inherit; font-size: 18px; border: 2px solid #c9a86a; border-radius: 10px;
+                      background: #fffaf0; color: #3b2a14; cursor: pointer; min-height: 58px; }
+#quiz[data-type="C"] #quizChoices button { font-size: 15px; line-height: 1.45; }
+#quizChoices button:hover:not(:disabled) { background: #fff1c9; }
+#quizChoices .num { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #8a5426; color: #fff;
+                    display: flex; align-items: center; justify-content: center; font-weight: bold; }
+#quizChoices button.right { background: #d8f5df; border-color: #1f9d55; }
+#quizChoices button.wrong { background: #fde0de; border-color: #c0392b; }
+#quizChoices button.dim { background: #e9e0cc; color: #8d7d63; }
+#quizChoices button:disabled { cursor: default; }
+#quizFoot { color: #fff; font-size: 16px; text-shadow: 0 1px 4px rgba(0,0,0,.7); min-height: 24px; }
+#quizFoot.ok, #quizFoot.bad { font-size: 26px; font-weight: bold; }
+#quizFoot.ok { color: #7dffa8; }
+#quizFoot.bad { color: #ff8d84; }
+#countdown { position: fixed; top: 38%; width: 100%; text-align: center; color: #fff; font-size: 120px; font-weight: bold;
+             text-shadow: 0 4px 16px rgba(0,0,0,.6); pointer-events: none; font-family: Consolas, monospace; }
+#effectBadge { position: fixed; top: 96px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 18px; font-weight: bold;
+               padding: 4px 14px; border-radius: 16px; pointer-events: none; display: none; }
+#effectBadge.boost { display: block; background: rgba(31,157,85,.85); }
+#effectBadge.slow { display: block; background: rgba(192,57,43,.85); }
+#setup, #result { z-index: 10; }   /* 퀴즈 중 메뉴를 열어도 메뉴가 위로 */
+.tabs button:disabled { opacity: .4; cursor: not-allowed; }

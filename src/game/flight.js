@@ -15,6 +15,8 @@ export function createFlightState() {
     speed: 0,         // 진행 속도 [m/s]
     vy: 0,            // 수직 속도 [m/s]. + = 상승
     onGround: true,
+    speedMul: 1,      // 최고 속도 배율 (부스터 > 1, 역부스터 < 1)
+    controlMul: 1,    // 조종 반응 배율 (역부스터 < 1)
   };
 }
 
@@ -22,6 +24,7 @@ export function placeFlight(s, x, z, heading) {
   s.pos.x = x; s.pos.y = F.planeGroundYM; s.pos.z = z;
   s.heading = heading; s.bank = 0; s.pitch = 0; s.speed = 0; s.vy = 0;
   s.onGround = true;
+  s.speedMul = 1; s.controlMul = 1;
   s.frozen = false;
 }
 
@@ -29,11 +32,15 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /**
  * 고도별 최고 속도 [m/s]: 낮게 날수록 빠름 (위험한 저공비행 = 더 빠른 기록)
- * altM = 지면 위 높이 [m]. fullSpeedBelowM 이하 → maxSpeedMps, minSpeedAboveM 이상 → maxSpeedMps × highAltSpeedRatio
+ * altM = 지면 위 높이 [m]. fullSpeedBelowM 이하 → maxSpeedMps 그대로
+ * 그 위로는 직선으로 줄어 맵에서 가장 높은 건물 높이(city.highMaxM)에서 speedAtTallestBuildingMps가 되고,
+ * 더 높이 가도 같은 기울기로 계속 줄어듦. 단 실속하지 않게 minAirSpeedMps 아래로는 안 내려감
  */
+const TALLEST_M = gameplay.city.highMaxM;
+const SPEED_DROP_PER_M = (F.maxSpeedMps - F.speedAtTallestBuildingMps) / (TALLEST_M - F.fullSpeedBelowM);   // [m/s per m]
 export function maxSpeedAt(altM) {
-  const t = clamp((altM - F.fullSpeedBelowM) / (F.minSpeedAboveM - F.fullSpeedBelowM), 0, 1);
-  return F.maxSpeedMps * (1 - t * (1 - F.highAltSpeedRatio));
+  const v = F.maxSpeedMps - SPEED_DROP_PER_M * Math.max(0, altM - F.fullSpeedBelowM);
+  return Math.max(F.minAirSpeedMps, v);
 }
 // 목표값을 일정 빠르기 rate [1/s]로 따라감
 const approach = (cur, target, rate, dt) => cur + (target - cur) * Math.min(1, rate * dt);
@@ -48,7 +55,7 @@ export function stepFlight(s, input, dt) {
   // 속도: 스로틀이 정하는 목표 속도를 천천히 따라감 (관성)
   const throttle = clamp(input.throttle, 0, 1);
   // 스로틀 100%여도 지금 고도의 최고 속도까지만. 높이 올라가면 관성으로 천천히 줄어듦
-  s.speed = approach(s.speed, throttle * maxSpeedAt(s.pos.y - F.planeGroundYM), F.accelerationPerS, dt);
+  s.speed = approach(s.speed, throttle * maxSpeedAt(s.pos.y - F.planeGroundYM) * s.speedMul, F.accelerationPerS, dt);
   // 접지 상태에서 스로틀 0이면 자동 브레이크
   if (s.onGround && throttle <= 0) s.speed = Math.max(0, s.speed - F.autoBrakeMps2 * dt);
   if (throttle <= 0 && s.speed < 0.05) s.speed = 0;
@@ -59,8 +66,9 @@ export function stepFlight(s, input, dt) {
   const targetBank = s.onGround ? 0 : input.roll * F.maxBankDeg * DEG;
   let targetPitch = input.pitch * F.maxPitchDeg * DEG;
   if (s.onGround) targetPitch = canFly ? Math.max(0, targetPitch) : 0; // 땅에선 아래로 못 숙이고, 느리면 못 듦
-  s.bank  = approach(s.bank,  targetBank,  F.bankResponsePerS,  dt);
-  s.pitch = approach(s.pitch, targetPitch, F.pitchResponsePerS, dt);
+  // 역부스터 중엔 controlMul만큼 반응이 느려짐 (조종 둔화)
+  s.bank  = approach(s.bank,  targetBank,  F.bankResponsePerS  * s.controlMul, dt);
+  s.pitch = approach(s.pitch, targetPitch, F.pitchResponsePerS * s.controlMul, dt);
 
   // 선회: 기울인 만큼 자동으로 방향이 돈다 (뱅크 선회)
   if (s.onGround) {

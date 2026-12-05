@@ -49,3 +49,36 @@ button { font: inherit; color: inherit; touch-action: none; }
 
 #fullscreenBtn { display: none; position: fixed; top: 6px; left: 50%; transform: translateX(-50%); z-index: 6;
                  padding: 6px 14px; border-radius: 8px; border: 1px solid #556; background: #1d2a40; font-size: 13px; }
+
+/* ---- 퀴즈 (가로 화면 한 장에 문제 + 4지선다. 긴 문장은 칸 안에서 스크롤) ---- */
+#quizScreen { display: none; position: fixed; inset: 0; z-index: 4; background: #2a1d10;
+              flex-direction: column; gap: 8px; touch-action: pan-y;
+              padding: 8px max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left)); }
+#quizScreen.show { display: flex; }
+#qPaper { flex: 0 1 auto; max-height: 38%; overflow-y: auto; touch-action: pan-y; border-radius: 10px;
+          background: radial-gradient(ellipse at center, #fbf1d6 55%, #ecd9a8 100%); color: #3b2a14;
+          padding: 8px 14px; text-align: center; border-top: 8px solid #8a5426; border-bottom: 8px solid #8a5426; }
+#qTitle { font-size: 14px; font-weight: bold; color: #8a5426; }
+#qPrompt { font-size: 17px; line-height: 1.45; white-space: pre-line; font-family: "Noto Serif KR", serif; }
+#quizScreen[data-type="C"] #qPrompt { font-size: 24px; font-weight: bold; }
+#qChoices { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; }
+#qChoices button { min-height: 0; overflow-y: auto; touch-action: pan-y; text-align: left; padding: 6px 10px;
+                   border-radius: 10px; border: 2px solid #c9a86a; background: #fffaf0; color: #3b2a14;
+                   font-size: 17px; line-height: 1.35; display: flex; gap: 8px; align-items: center; }
+#quizScreen[data-type="C"] #qChoices button { font-size: 14px; align-items: flex-start; }
+#qChoices .num { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #8a5426; color: #fff;
+                 display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 15px; }
+#qChoices button.picked { border-color: #3a6fd8; background: #e3ecff; }
+#qChoices button.right { border-color: #1f9d55; background: #d8f5df; }
+#qChoices button.wrong { border-color: #c0392b; background: #fde0de; }
+#qChoices button:disabled { opacity: 1; }
+#qResult { flex: none; text-align: center; font-size: 15px; min-height: 20px; color: #f5e6c4; }
+#qResult.ok, #qResult.bad { font-size: 20px; font-weight: bold; }
+#qResult.ok { color: #7dffa8; }
+#qResult.bad { color: #ff8d84; }
+
+#countdown { display: none; position: fixed; inset: 0; z-index: 3; align-items: center; justify-content: center;
+             flex-direction: column; pointer-events: none; text-align: center;
+             font-size: 110px; font-weight: bold; color: #fff; text-shadow: 0 4px 16px #000; }
+#countdown.show { display: flex; }
+#countdown small { font-size: 18px; font-weight: normal; }

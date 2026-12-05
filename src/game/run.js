@@ -1,24 +1,31 @@
-// 한 판의 규칙: 타이머, 접지 판정, 활주 정지, 게임 오버 (명세 2장, 5.5, 5.6)
+// 한 판의 규칙: 타이머, 접지 판정, 활주 정지, 게임 오버, 고리 통과·부스터 (명세 2장, 5.5, 5.6, 5.8, 5.10)
 import { stepFlight, placeFlight } from './flight.js';
 import { runwayAt, startPose, headingToCompass, angleDiffDeg, airportById } from './world.js';
 import { getWorldBuildings } from './city.js';
 import { landAt } from './terrain.js';
 import { hitBuilding } from './collision.js';
+import { ringPassed } from './rings.js';
 import gameplay from '../../config/gameplay.json';
 
 const L = gameplay.landing;
+const B = gameplay.booster;
 const DEG = Math.PI / 180;
 
 // 단계: 'idle'(코스 고르기 전) | 'ready'(활주로 대기, 타이머 전) | 'flying' | 'rollout'(목적지 활주로 위 감속 중)
 //       | 'landed'(정지 = 기록 확정) | 'gameover'
 export function createRun() {
-  return { phase: 'idle', destId: null, program: null, startAt: 0, endAt: 0, reason: '', touchdown: null };
+  return { phase: 'idle', destId: null, program: null, startAt: 0, endAt: 0, reason: '', touchdown: null, ...freshStats() };
+}
+
+// 판마다 새로: 통과한 고리, 퀴즈 맞힘/전체, 지금 걸린 효과 { type: 'boost'|'slow', remainS }
+function freshStats() {
+  return { collected: new Set(), quizCorrect: 0, quizTotal: 0, effect: null, lastRing: null };
 }
 
 export function startRun(run, flight, destId, program) {
   const p = startPose();
   placeFlight(flight, p.x, p.z, p.heading);
-  Object.assign(run, { phase: 'ready', destId, program, startAt: 0, endAt: 0, reason: '', touchdown: null });
+  Object.assign(run, { phase: 'ready', destId, program, startAt: 0, endAt: 0, reason: '', touchdown: null, ...freshStats() });
 }
 
 /** 지금까지 흐른 시간 [ms]. 시작 전 0, 끝나면 고정 */
@@ -29,10 +36,18 @@ export function elapsedMs(run, now) {
 
 /**
  * 한 프레임 진행. now [ms, performance.now]
- * 반환: null | 'start' | 'crash' | 'landed'
+ * 반환: null | 'start' | 'crash' | 'landed' | 'ring'(고리 통과 — run.lastRing)
  */
 export function stepRun(run, flight, input, dt, now) {
   if (!['ready', 'flying', 'rollout'].includes(run.phase)) return null;
+
+  // 부스터/역부스터: 남은 시간은 실제로 비행한 시간만큼 줄어듦 (퀴즈·카운트다운 중엔 그대로)
+  const e = run.effect;
+  flight.speedMul = e?.type === 'boost' ? B.boostSpeedMul : e?.type === 'slow' ? B.slowSpeedMul : 1;
+  flight.controlMul = e?.type === 'slow' ? B.slowControlMul : 1;
+  if (e && (e.remainS -= dt) <= 0) run.effect = null;
+
+  const prev = { ...flight.pos };
   const ev = stepFlight(flight, input, dt);
   let result = null;
 
@@ -71,7 +86,28 @@ export function stepRun(run, flight, input, dt, now) {
     flight.frozen = true;
     return 'landed';
   }
+
+  // 고리 통과 → 퀴즈 (한 번 지난 고리는 이 판에서 사라짐)
+  if (!flight.onGround) {
+    const ring = ringPassed(prev, flight.pos, run.collected);
+    if (ring) {
+      run.collected.add(ring.id);
+      run.lastRing = ring;
+      return 'ring';
+    }
+  }
   return result;
+}
+
+/** 답을 고른 순간: 맞힌 문제 수 / 푼 문제 수 기록 */
+export function recordQuizAnswer(run, correct) {
+  run.quizTotal++;
+  if (correct) run.quizCorrect++;
+}
+
+/** 비행 재개 순간: 정답 = 부스터, 오답 = 역부스터 (새 효과가 이전 효과를 대신함) */
+export function startQuizEffect(run, correct) {
+  run.effect = correct ? { type: 'boost', remainS: B.boostDurationS } : { type: 'slow', remainS: B.slowDurationS };
 }
 
 // 접지 순간 기준 검사. 통과하면 '', 실패하면 이유

@@ -1,4 +1,4 @@
-// 3D 장면: 땅·바다, 활주로, 청크 단위 건물·산, 구름, 비행기, 착륙 유도 게이트, 카메라
+// 3D 장면: 땅·바다, 활주로, 청크 단위 건물·산·고리, 구름, 비행기, 착륙 유도 게이트, 카메라
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import gameplay from '../../config/gameplay.json';
@@ -6,10 +6,12 @@ import { activeAirports, airportById, compassToHeading, approachInfo } from './w
 import { getChunk, chunkOf, pruneChunks } from './city.js';
 import { landAt } from './terrain.js';
 import { hashSeed } from './rng.js';
+import { getRings, setRingDestination } from './rings.js';
 
 const C = gameplay.camera;
 const W = gameplay.world;
 const G = gameplay.guide;
+const RG = gameplay.rings;
 const GROUND_SIZE_M = 2 * W.viewFarM, GROUND_CELL_M = 100;
 const LAND = new THREE.Color(0x6aa84f), SEA = new THREE.Color(0x2f6fa8);
 
@@ -88,6 +90,44 @@ export function createScene(container) {
     }
   }
 
+  // 고리: 청크마다 0~1개. 안개를 무시해서 멀리서도 보이게 (레이더와 함께 길잡이). 통과한 고리는 숨김
+  const ringGeo = new THREE.TorusGeometry(RG.radiusM, RG.tubeM, 10, 48);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xff4fd8, fog: false });
+  const ringInnerGeo = new THREE.CircleGeometry(RG.radiusM, 32);
+  const ringInnerMat = new THREE.MeshBasicMaterial({ color: 0xffa8ef, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false });
+  const ringMeshes = new Map();   // "cx,cz" → 그 청크 고리 메시 목록
+  let collected = new Set();      // 이번 판에 통과한 고리 id (run.collected를 그대로 받음)
+  function updateRings(x, z) {
+    const pcx = chunkOf(x), pcz = chunkOf(z);
+    for (const [key, list] of ringMeshes) {
+      const [cx, cz] = key.split(',').map(Number);
+      if (Math.abs(cx - pcx) > loadR + 1 || Math.abs(cz - pcz) > loadR + 1) {
+        for (const m of list) scene.remove(m);
+        ringMeshes.delete(key);
+      }
+    }
+    for (let i = -loadR; i <= loadR; i++) for (let j = -loadR; j <= loadR; j++) {
+      if (i * i + j * j > loadR * loadR) continue;
+      const key = (pcx + i) + ',' + (pcz + j);
+      if (ringMeshes.has(key)) continue;
+      const list = getRings(pcx + i, pcz + j).map(r => {
+        const m = new THREE.Mesh(ringGeo, ringMat);
+        m.add(new THREE.Mesh(ringInnerGeo, ringInnerMat));
+        m.position.set(r.x, r.y, r.z);
+        m.rotation.y = compassToHeading(r.bearing);   // 고리 면이 목적지 쪽을 봄
+        m.userData.id = r.id;
+        scene.add(m);
+        return m;
+      });
+      ringMeshes.set(key, list);
+    }
+    for (const list of ringMeshes.values()) for (const m of list) m.visible = !collected.has(m.userData.id);
+  }
+  function clearRings() {
+    for (const list of ringMeshes.values()) for (const m of list) scene.remove(m);
+    ringMeshes.clear();
+  }
+
   // 구름 (장식): 비행기 주변 8 km 상자 안에서 감아 돌림 → 어디로 날아가도 항상 구름이 있음
   let seed = 7;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -149,7 +189,11 @@ export function createScene(container) {
     explode(pos) { boom.start(pos); },
     clearExplosion() { boom.stop(); },
     snapCamera(s) { camera.position.copy(goal(s)); },
+    /** 이번 판에 통과한 고리 집합 (숨김 처리용) */
+    setCollectedRings(set) { collected = set; },
     setDestination(id) {
+      setRingDestination(id);   // 고리 방향은 목적지를 바라보므로 새로 만듦
+      clearRings();
       const a = id && airportById(id);
       beacon.visible = !!a;
       gates.clear();
@@ -174,6 +218,7 @@ export function createScene(container) {
       ground.position.set(gx, 0, gz);
       if (gx + ',' + gz !== groundKey) { groundKey = gx + ',' + gz; paintGround(gx, gz); pruneChunks(s.pos.x, s.pos.z); }
       updateChunks(s.pos.x, s.pos.z);
+      updateRings(s.pos.x, s.pos.z);
       for (const c of clouds) c.position.set(wrap(c.userData.base.x, s.pos.x), c.userData.base.y, wrap(c.userData.base.z, s.pos.z));
       const gc = gates.userData.center;
       gates.visible = !!gc && Math.hypot(s.pos.x - gc.x, s.pos.z - gc.z) < G.showWithinM;

@@ -1,4 +1,4 @@
-// 원형 레이더 (명세 5.7): 진행 방향이 항상 위. 목적지(멀면 가장자리 화살표), 착륙 진입 경로, 높은 건물·산
+// 원형 레이더 (명세 5.7): 진행 방향이 항상 위. 목적지(멀면 가장자리 화살표), 착륙 진입 경로, 높은 건물·산, 고리
 import { approachInfo, headingToCompass } from '../game/world.js';
 import gameplay from '../../config/gameplay.json';
 
@@ -25,8 +25,8 @@ export function createRadar(canvas) {
   }
 
   return {
-    /** flight: 비행 상태, dest: 목적지 공항, obstacles: 주변 장애물 목록 */
-    draw(flight, dest, obstacles) {
+    /** flight: 비행 상태, dest: 목적지 공항, obstacles: 주변 장애물 목록, rings: 주변 고리, collected: 통과한 고리 id */
+    draw(flight, dest, obstacles, rings = [], collected = new Set()) {
       px = flight.pos.x; pz = flight.pos.z;
       const hd = headingToCompass(flight.heading) * DEG;   // 나침반 방향 [rad]
       cosH = Math.cos(hd); sinH = Math.sin(hd);
@@ -56,6 +56,19 @@ export function createRadar(canvas) {
         } else {
           g.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
         }
+      }
+
+      // 고리: 분홍 동그라미. 높이가 비슷하면(±40 m) 진하게, 위/아래면 흐리게 + ▲/▼
+      g.lineWidth = 2; g.font = 'bold 9px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const r of rings) {
+        if (collected.has(r.id)) continue;
+        const p = toScreen(r.x, r.z);
+        if (Math.hypot(p.x - c, p.y - c) > rad) continue;
+        const dy = r.y - alt;
+        const near = Math.abs(dy) < 40;
+        g.strokeStyle = near ? '#ff4fd8' : 'rgba(255, 120, 230, 0.55)';
+        g.beginPath(); g.arc(p.x, p.y, 4.5, 0, Math.PI * 2); g.stroke();
+        if (!near) { g.fillStyle = 'rgba(255, 170, 240, 0.9)'; g.fillText(dy > 0 ? '▲' : '▼', p.x + 9, p.y); }
       }
 
       // 목적지: 착륙 진입 경로(게이트 줄) + 활주로

@@ -3,6 +3,11 @@
 //   폰 → PC  { t: 'restart' }                 같은 코스 다시 시작
 //            input 메시지의 rid                마지막으로 받은 throttleReset 번호
 //   PC → 폰  { t: 'throttleReset', id }       새 판 시작: 폰 슬라이더를 0으로. PC는 rid === id인 입력이 올 때까지 스로틀을 0으로 봄
+//            { t: 'quiz', quizId, type, title, prompt, choices }   명세의 quiz에 title(질문 한 줄) 추가. 답은 안 보냄
+//            { t: 'quizResult', quizId, correct, effect, answer }  answer = 정답 번호 (답을 고른 뒤에만 보냄, 화면 표시용)
+//            { t: 'countdown', n }                3초 카운트다운 숫자 (3, 2, 1)
+// 데이터 채널이 reliable:false라 메시지가 빠질 수 있음 → quiz·quizResult·countdown·state는 PC가 주기적으로 다시 보내고,
+// 폰은 answer를 quizResult를 받을 때까지 다시 보냄. 같은 quizId는 양쪽 다 한 번만 처리
 import gameplay from '../../config/gameplay.json';
 
 export const PROTOCOL_VERSION = 1;

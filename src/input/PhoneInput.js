@@ -99,7 +99,8 @@ export class PhoneInput extends InputSource {
         this.send({ t: 'pong', ts: msg.ts });
         break;
       case 'answer':
-        if (Number.isInteger(msg.choice)) this.quizAnswer = msg.choice;
+        // 어느 문제의 답인지 함께 보관 (늦게 온 지난 문제 답을 걸러내려고)
+        if (Number.isInteger(msg.choice)) { this.quizAnswer = msg.choice; this.quizAnswerId = msg.quizId; }
         break;
       case 'restart':
         this._restart = true;

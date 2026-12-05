@@ -50,6 +50,20 @@
   </div>
 </div>
 
+<!-- 퀴즈 화면 (명세 5.9): 고리를 지나면 조종기 대신 표시. 답을 고르면 결과 → 조종기로 복귀 → 3초 카운트다운 -->
+<div id="quizScreen">
+  <div id="qPaper">
+    <div id="qTitle"></div>
+    <div id="qPrompt"></div>
+  </div>
+  <div id="qChoices">
+    <button data-i="0"></button><button data-i="1"></button>
+    <button data-i="2"></button><button data-i="3"></button>
+  </div>
+  <div id="qResult"></div>
+</div>
+<div id="countdown"></div>
+
 <script type="module" src="./src/controller/main.js"></script>
 </body>
 </html>

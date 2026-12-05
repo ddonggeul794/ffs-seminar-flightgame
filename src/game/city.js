@@ -15,7 +15,7 @@ const S = W.chunkSizeM;
 const STEP = C.blockM + C.streetM;   // 블록 격자 간격 [m] (세계 원점 기준 고정 격자)
 
 /**
- * 활주로 보호 구역까지의 거리 [m]. 0 이하면 보호 구역 안 (건물·산 금지)
+ * 활주로 보호 구역까지의 거리 [m]. 0 이하면 보호 구역 안 (건물·산·고리 금지)
  * 보호 구역 = 활주로 + 옆 여유(sideClearM) ∪ 양 끝 진입로(폭 corridorHalfWidthM × 2, 길이 corridorLengthM)
  */
 function clearanceFrom(a, x, z) {
@@ -25,7 +25,7 @@ function clearanceFrom(a, x, z) {
   const dCorr = Math.max(Math.abs(along) - (halfL + C.corridorLengthM), Math.abs(across) - C.corridorHalfWidthM);
   return Math.min(dSide, dCorr);
 }
-function clearance(x, z) {
+export function clearance(x, z) {
   let d = Infinity;
   for (const a of activeAirports()) d = Math.min(d, clearanceFrom(a, x, z));
   return d;
