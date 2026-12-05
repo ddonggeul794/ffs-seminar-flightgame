@@ -297,10 +297,14 @@ async function prepareDevice() {
   $('startScreen').style.display = 'none';
 }
 
+// 전체화면·가로 고정은 오래 기다리지 않음: 폰을 세로로 쥔 채(닉네임 입력 직후 등) 누르면
+// 일부 안드로이드 폰에서 orientation.lock()이 끝나지 않고 멈춰 있어 다음 단계로 못 넘어감 (2026-12-05 멀티 참가 버그)
+const settleWithin = (promise, ms) => Promise.race([promise.then(() => 'ok', () => 'fail'), new Promise(r => setTimeout(() => r('timeout'), ms))]);
 async function enterFullscreenLandscape() {
-  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {}
-  try { await screen.orientation.lock('landscape'); }   // 전체화면일 때만 허용됨
-  catch { warnText = '가로 고정 실패 — 폰의 자동 회전을 켜고 가로로 쥐세요'; }
+  document.activeElement?.blur?.();   // 키보드가 떠 있으면 닫기
+  if (!document.fullscreenElement) await settleWithin(document.documentElement.requestFullscreen({ navigationUI: 'hide' }), 1500);
+  const r = screen.orientation?.lock ? await settleWithin(screen.orientation.lock('landscape'), 1500) : 'fail';   // 전체화면일 때만 허용됨
+  if (r === 'fail') warnText = '가로 고정 실패 — 폰의 자동 회전을 켜고 가로로 쥐세요';
 }
 
 document.addEventListener('fullscreenchange', () => {

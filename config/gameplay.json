@@ -295,6 +295,8 @@
     "slotNames": ["빨강", "파랑", "초록", "노랑"],
     "resendMs": 1000,
     "offlineAfterMs": 3000,
-    "nicknameMaxLen": 20
+    "nicknameMaxLen": 20,
+    "_serverTimeoutMs": "폰 참가 때 Supabase(로그인 확인·익명 로그인·프로필) 한 단계를 이만큼 기다리고 넘으면 오류 표시",
+    "serverTimeoutMs": 10000
   }
 }

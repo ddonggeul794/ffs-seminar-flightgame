@@ -10,6 +10,13 @@ const LOCAL_KEY = 'ffs.multi.identity';     // 오프라인 모드 신원
 const PLANE_KEY = 'ffs.multi.plane';        // 마지막에 고른 비행기 (서버 저장이 실패해도 다음에 기본값)
 const M = gameplay.multi;
 
+// 서버 응답이 없으면 멈춰 있지 않고 어느 단계인지 알려 주며 실패 (화면에 "참가하는 중..."만 남지 않게)
+function timed(promise, step, ms = M.serverTimeoutMs) {
+  let t;
+  return Promise.race([promise, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`${step}: 서버 응답이 없어요. 인터넷 연결을 확인하고 다시 눌러 주세요`)), ms); })])
+    .finally(() => clearTimeout(t));
+}
+
 export const cleanNickname = s => String(s ?? '').trim().slice(0, M.nicknameMaxLen);
 
 function localPlane() {
@@ -21,7 +28,7 @@ export async function loadIdentity() {
   if (!supabase) {
     try { return JSON.parse(localStorage.getItem(LOCAL_KEY)); } catch { return null; }
   }
-  const { data } = await supabase.auth.getSession();
+  const { data } = await timed(supabase.auth.getSession(), '로그인 확인');
   const user = data.session?.user;
   if (!user) return null;
   const profile = await readProfile(user.id, 1);
@@ -37,7 +44,7 @@ function toIdentity(userId, p) {
 // 가입 직후엔 트리거가 프로필을 만드는 중일 수 있어서 몇 번 다시 시도
 async function readProfile(id, tries = 6) {
   for (let i = 0; i < tries; i++) {
-    const { data } = await supabase.from('profiles').select('nickname, plane_model, plane_color, is_guest').eq('id', id).maybeSingle();
+    const { data } = await timed(supabase.from('profiles').select('nickname, plane_model, plane_color, is_guest').eq('id', id).maybeSingle(), '프로필 읽기');
     if (data) return data;
     if (i < tries - 1) await new Promise(r => setTimeout(r, 400));
   }
@@ -48,7 +55,7 @@ async function readProfile(id, tries = 6) {
  * 참가 직전: 세션이 없으면 익명 로그인, 닉네임이 다르면 저장. 반환: identity
  * 실패하면 한국어 오류를 던짐
  */
-export async function ensureIdentity(nickname) {
+export async function ensureIdentity(nickname, onStep = () => {}) {
   nickname = cleanNickname(nickname);
   if (!supabase) {
     let id = null;
@@ -59,18 +66,22 @@ export async function ensureIdentity(nickname) {
     localStorage.setItem(LOCAL_KEY, JSON.stringify(id));
     return id;
   }
-  let { data } = await supabase.auth.getSession();
+  onStep('로그인 확인 중...');
+  let { data } = await timed(supabase.auth.getSession(), '로그인 확인');
   let user = data.session?.user;
   if (!user) {
     if (!nickname) throw new Error('닉네임을 입력해 주세요');
-    const res = await supabase.auth.signInAnonymously();
+    onStep('새 계정 만드는 중...');
+    const res = await timed(supabase.auth.signInAnonymously(), '익명 로그인');
     if (res.error) throw new Error(koError(res.error));
     user = res.data.user;
   }
+  onStep('프로필 읽는 중...');
   const profile = await readProfile(user.id);
   if (!profile) throw new Error('프로필을 만들지 못했어요. 잠시 후 다시 해 주세요');
   if (nickname && nickname !== profile.nickname) {
-    const { error } = await supabase.from('profiles').update({ nickname }).eq('id', user.id);
+    onStep('닉네임 저장 중...');
+    const { error } = await timed(supabase.from('profiles').update({ nickname }).eq('id', user.id), '닉네임 저장');
     if (error) throw new Error(koError(error));
     profile.nickname = nickname;
   }
@@ -90,7 +101,7 @@ export async function savePlane(identity, plane) {
 export async function forgetIdentity() {
   localStorage.removeItem(LOCAL_KEY);
   localStorage.removeItem(PLANE_KEY);
-  if (supabase) await supabase.auth.signOut();
+  if (supabase) await timed(supabase.auth.signOut(), '로그아웃').catch(() => {});
 }
 
 function koError(e) {

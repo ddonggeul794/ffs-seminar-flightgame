@@ -51,10 +51,12 @@ export function createPhoneLobby({ code, prepareDevice, connect, disconnect, sen
     if (!st.identity && !cleanNickname(nickname)) { renderJoin('닉네임을 입력해 주세요', true); $('nickField').focus(); return; }
     st.busy = true;
     st.confirmOther = false;
-    renderJoin('참가하는 중...');
-    await prepareDevice();   // 버튼을 누른 순간이어야 전체화면·센서 권한이 됨
+    renderJoin('화면 준비 중...');
     try {
-      st.identity = await ensureIdentity(nickname);
+      await prepareDevice();   // 버튼을 누른 순간이어야 전체화면·센서 권한이 됨 (가로 고정은 오래 기다리지 않음)
+    } catch {}
+    try {
+      st.identity = await ensureIdentity(nickname, step => renderJoin(step));
     } catch (e) {
       st.busy = false;
       renderJoin(e.message, true);
