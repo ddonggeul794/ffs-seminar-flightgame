@@ -202,3 +202,7 @@ body.multi #side #zeroBtn { font-size: 15px; }
 #myRunsBody td { padding: 6px; border-top: 1px solid #ffffff1a; }
 #myRunsBody td.t { font-family: Consolas, monospace; font-weight: bold; }
 #myRunsBody .empty { padding: 20px; text-align: center; opacity: .8; }
+
+/* 도움말 ? 버튼 (help.js) */
+#lbBtnRow { display: flex; gap: 10px; align-items: center; }
+#lbBtnRow .helpBtn { width: 34px; height: 34px; font-size: 19px; }

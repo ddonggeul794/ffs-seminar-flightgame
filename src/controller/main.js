@@ -4,6 +4,7 @@ import { createTilt, applyDeadzone, screenAngle } from './tilt.js';
 import { PROTOCOL_VERSION, CONNECT_OPTIONS, normalizeRoomCode, roomPeerId } from '../net/protocol.js';
 import { createPhoneLobby } from './lobby.js';
 import { ITEMS } from '../game/items.js';
+import { addHelpButton } from '../ui/help.js';
 import { queueResult, flushPending, saveStatus, myMultiRuns, forgetBests } from './records.js';
 import airports from '../../config/airports.json';
 import gameplay from '../../config/gameplay.json';
@@ -591,3 +592,6 @@ requestAnimationFrame(draw);
 
 // 개발 서버에서만: 브라우저 자동 테스트용 (배포 빌드에는 안 들어감)
 if (import.meta.env.DEV) window.__ctl = { state, onMessage };
+
+// 도움말 ? 버튼: 같이 하기 대기 화면 (같이 하기 조작법만, 키보드 없음)
+addHelpButton($('lbBtnRow'), 'multi');

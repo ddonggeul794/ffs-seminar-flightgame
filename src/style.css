@@ -218,7 +218,7 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 /* ---- 같이 하기 로비 (멀티 명세 4장) ---- */
 #lobby { position: fixed; inset: 0; z-index: 30; background: rgba(10,20,40,.85); display: flex; align-items: center; justify-content: center; padding: 20px; }
 #lobby.hidden { display: none; }
-.lobbyPanel { background: #fff; color: #222; border-radius: 12px; padding: 22px 26px; width: 100%; max-width: 1100px; max-height: 100%; overflow-y: auto; }
+.lobbyPanel { position: relative; background: #fff; color: #222; border-radius: 12px; padding: 22px 26px; width: 100%; max-width: 1100px; max-height: 100%; overflow-y: auto; }
 .lobbyHead { display: flex; gap: 20px; align-items: center; }
 .lobbyHead h1 { margin: 0 0 6px; font-size: 24px; }
 .lobbyHead img { width: 200px; height: 200px; image-rendering: pixelated; flex: none; border: 1px solid #eee; }
@@ -342,3 +342,7 @@ body.racing #hud, body.racing #topCenter, body.racing #radar, body.racing #messa
 .mhMatch td.mhTime { font-family: Consolas, monospace; font-weight: bold; }
 .shSave { margin: -6px 0 12px; font-size: 13px; color: #667; }
 .shSave.bad { color: #c0392b; }
+
+/* 도움말 ? 버튼 자리 (help.js) */
+.helpBtn.lobbyHelp { position: absolute; top: 14px; right: 16px; }
+.setupHead .helpBtn { margin-left: auto; }

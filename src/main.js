@@ -30,6 +30,7 @@ import { createLogin } from './ui/login.js';
 import { createRanking } from './ui/ranking.js';
 import { createDesignTab } from './ui/designTab.js';
 import { createTitleScreen } from './ui/titleScreen.js';
+import { addHelpButton } from './ui/help.js';
 import { getDesign, adoptLocalDesign } from './supabase/design.js';
 import { updateEngine, sfx, isMuted, setMuted } from './game/sound.js';
 import gameplay from '../config/gameplay.json';
@@ -517,6 +518,11 @@ function renderPhonePane() {
   }[st];
   el.className = 'status' + (st === 'connected' ? ' ok' : st === 'error' || st === 'lost' ? ' bad' : '');
 }
+
+// 도움말 ? 버튼 (HELP_TEXT.md): 처음 화면 = 전부, 혼자 하기 메뉴 = 혼자 하기, 같이 하기 로비 = 같이 하기
+addHelpButton($('titleScreen'), 'all', { className: 'tsHelp' });
+addHelpButton(document.querySelector('.setupHead'), 'single', { before: $('homeBtn') });
+addHelpButton(document.querySelector('.lobbyPanel'), 'multi', { className: 'lobbyHelp' });
 
 // 키보드 조작표는 gameplay.json의 키 배치에서 만듦
 const KEY_LABEL = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ShiftLeft: 'Shift', ShiftRight: 'Shift' };
