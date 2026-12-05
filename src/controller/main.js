@@ -238,7 +238,7 @@ function renderQuizResult() {
   });
   $('qResult').className = r.correct ? 'ok' : 'bad';
   $('qResult').textContent = r.correct
-    ? `⭕ 정답! 🚀 부스터 ${r.stacks ?? 1}단계 (최고 속도 ×${r.mul ?? ''})${r.bonusS ? ` · 기록 −${r.bonusS}초` : ''}`
+    ? `⭕ 정답! 🚀 부스터${(r.stacks ?? 1) > 1 ? ` ${r.stacks}개 겹침` : ''} (최고 속도 ×${r.mul ?? ''})${r.bonusS ? ` · 기록 −${r.bonusS}초` : ''}`
     : '❌ 오답 🐢 역부스터 (부스터 사라짐 · 속도 감소 + 조종 둔화)';
 }
 

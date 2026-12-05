@@ -18,9 +18,9 @@ export function createRun() {
   return { phase: 'idle', destId: null, program: null, startAt: 0, endAt: 0, reason: '', touchdown: null, ...freshStats() };
 }
 
-// 판마다 새로: 통과한 고리, 퀴즈 맞힘/전체, 지금 걸린 효과 { type: 'boost'|'slow', remainS, stacks(부스터 단계) }
+// 판마다 새로: 통과한 고리, 퀴즈 맞힘/전체, 걸려 있는 부스터들 boosts = [{ remainS }] (하나마다 따로 끝남), 역부스터 slow = { remainS } | null
 function freshStats() {
-  return { collected: new Set(), quizCorrect: 0, quizTotal: 0, bonusMs: 0, effect: null, lastRing: null };
+  return { collected: new Set(), quizCorrect: 0, quizTotal: 0, bonusMs: 0, boosts: [], slow: null, lastRing: null };
 }
 
 export function startRun(run, flight, destId, program) {
@@ -48,10 +48,12 @@ export function stepRun(run, flight, input, dt, now) {
   if (!['ready', 'flying', 'rollout'].includes(run.phase)) return null;
 
   // 부스터/역부스터: 남은 시간은 실제로 비행한 시간만큼 줄어듦 (퀴즈·카운트다운 중엔 그대로)
-  const e = run.effect;
-  flight.speedMul = e?.type === 'boost' ? boostMul(e.stacks) : e?.type === 'slow' ? B.slowSpeedMul : 1;
-  flight.controlMul = e?.type === 'slow' ? B.slowControlMul : 1;
-  if (e && (e.remainS -= dt) <= 0) run.effect = null;
+  // 부스터는 하나마다 +boostBonusPerStack씩 더해짐 (여러 개 = 가중)
+  flight.speedMul = run.slow ? B.slowSpeedMul : boostMul(run.boosts.length);
+  flight.controlMul = run.slow ? B.slowControlMul : 1;
+  for (const b of run.boosts) b.remainS -= dt;
+  run.boosts = run.boosts.filter(b => b.remainS > 0);
+  if (run.slow && (run.slow.remainS -= dt) <= 0) run.slow = null;
 
   const prev = { ...flight.pos };
   const ev = stepFlight(flight, input, dt);
@@ -111,18 +113,26 @@ export function recordQuizAnswer(run, correct) {
   if (correct) { run.quizCorrect++; run.bonusMs += QZ.correctTimeBonusS * 1000; }   // 오답은 더하지 않음
 }
 
-/** 부스터 단계별 최고 속도 배율 */
-export const boostMul = stacks => 1 + B.boostBonusPerStack * stacks;
+/** 부스터 n개일 때 최고 속도 배율 */
+export const boostMul = n => 1 + B.boostBonusPerStack * n;
+
+/** 정답을 반영하면 부스터가 몇 개가 되나 */
+export const boostCountAfterCorrect = run => Math.min(B.boostMaxStacks, run.boosts.length + 1);
 
 /**
- * 비행 재개 순간: 정답 = 부스터 한 단계 더(최대 boostMaxStacks) + 지속 시간 다시 채움 → 시간 안에 또 맞히면 효과가 쌓임
- * 오답 = 부스터는 사라지고 역부스터
+ * 비행 재개 순간: 정답 = 부스터 하나 추가 (각자 boostDurationS초 뒤 끝남 → 앞 부스터가 끝나기 전에 또 맞히면 겹쳐서 더 빨라짐)
+ *   이미 최대 개수면 가장 먼저 끝날 부스터를 새것으로 바꿈. 역부스터는 풀림
+ * 오답 = 부스터는 모두 사라지고 역부스터
  */
 export function startQuizEffect(run, correct) {
-  const e = run.effect;
-  run.effect = correct
-    ? { type: 'boost', remainS: B.boostDurationS, stacks: Math.min(B.boostMaxStacks, (e?.type === 'boost' ? e.stacks : 0) + 1) }
-    : { type: 'slow', remainS: B.slowDurationS };
+  if (correct) {
+    run.slow = null;
+    if (run.boosts.length >= B.boostMaxStacks) run.boosts.sort((a, b) => a.remainS - b.remainS).shift();
+    run.boosts.push({ remainS: B.boostDurationS });
+  } else {
+    run.boosts = [];
+    run.slow = { remainS: B.slowDurationS };
+  }
 }
 
 // 접지 순간 기준 검사. 통과하면 '', 실패하면 이유

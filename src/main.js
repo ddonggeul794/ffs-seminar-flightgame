@@ -2,7 +2,7 @@
 import qrcode from 'qrcode-generator';
 import { createScene } from './game/scene.js';
 import { createFlightState, maxSpeedAt } from './game/flight.js';
-import { createRun, startRun, stepRun, elapsedMs, rawElapsedMs, destinationOf, recordQuizAnswer, startQuizEffect, boostMul } from './game/run.js';
+import { createRun, startRun, stepRun, elapsedMs, rawElapsedMs, destinationOf, recordQuizAnswer, startQuizEffect, boostMul, boostCountAfterCorrect } from './game/run.js';
 import { ringsWithin } from './game/rings.js';
 import { activeVerses } from './quiz/verses.js';
 import { createQuizDeck, canQuiz } from './quiz/quiz.js';
@@ -142,8 +142,9 @@ let quiz = null, quizSeq = 0, deck = null, lastQuizSend = 0, upcoming = null, la
 const quizView = createQuizView({ onChoice: i => answerQuiz(i) });
 const fmtMul = m => '×' + +m.toFixed(2);
 const effectText = (ok, stacks) => ok
-  ? `🚀 부스터 ${stacks}단계 — ${BO.boostDurationS}초 동안 최고 속도 ${fmtMul(boostMul(stacks))}` +
-    (stacks < BO.boostMaxStacks ? ` · ${BO.boostDurationS}초 안에 또 맞히면 더 빨라져요` : ' (최대)')
+  ? `🚀 부스터 +${Math.round(BO.boostBonusPerStack * 100)}% (${BO.boostDurationS}초)` +
+    (stacks > 1 ? ` · ${stacks}개 겹쳐서 최고 속도 ${fmtMul(boostMul(stacks))}` : '') +
+    (stacks < BO.boostMaxStacks ? ` · ${BO.boostDurationS}초 안에 또 맞히면 겹쳐져요` : ' (최대)')
   : `🐢 역부스터 — 부스터가 사라지고 ${BO.slowDurationS}초 동안 속도 감소 + 조종 둔화`;
 
 function prepareNextQuiz() {
@@ -172,8 +173,7 @@ function answerQuiz(choice) {
   if (!(choice >= 0 && choice < quiz.q.choices.length)) return;
   quiz.choice = choice;
   quiz.correct = choice === quiz.q.answer;   // 정답 판정은 PC에서만
-  const e = run.effect;
-  quiz.stacks = quiz.correct ? Math.min(BO.boostMaxStacks, (e?.type === 'boost' ? e.stacks : 0) + 1) : 0;
+  quiz.stacks = quiz.correct ? boostCountAfterCorrect(run) : 0;   // 재개 후 부스터 개수
   recordQuizAnswer(run, quiz.correct);
   quiz.stage = 'result';
   quiz.until = performance.now() + QZ.resultShowMs;
@@ -277,10 +277,7 @@ function drawHUD(input, now) {
     radar.draw(flight, dest, getWorldBuildings().within(flight.pos.x, flight.pos.z, R), ringsWithin(flight.pos.x, flight.pos.z, R), run.collected);
   }
   // 부스터/역부스터 남은 시간
-  const eff = run.effect, badge = $('effectBadge');
-  badge.className = eff ? eff.type : '';
-  badge.textContent = !eff ? '' : eff.type === 'boost'
-    ? `🚀 부스터 ${eff.stacks}단계 ${fmtMul(boostMul(eff.stacks))} · ${Math.ceil(eff.remainS)}초` : `🐢 역부스터 ${Math.ceil(eff.remainS)}초 · 조종 둔화`;
+  drawEffects();
   $('timer').textContent = fmtTime(elapsedMs(run, now)) + (run.bonusMs ? ` (−${run.bonusMs / 1000}초)` : '');
 
   const phoneLost = mode === 'phone' && !phone.ready;
@@ -327,6 +324,24 @@ function drawHUD(input, now) {
   message.textContent = msg;
   message.classList.toggle('warn', msg.startsWith('STALL') || msg.startsWith('⚠'));
   phoneBox.style.display = phoneLost && !paused ? 'block' : 'none';
+}
+
+// 부스터는 하나에 한 줄씩 (최대 3줄, 그 이상은 "+N"). 위 = 가장 오래 남은 것. 맨 아래 = 합친 최고 속도 배율
+const MAX_BOOST_LINES = 3;
+function drawEffects() {
+  let html = '';
+  if (run.slow) {
+    html = `<div class="slow">🐢 역부스터 · 조종 둔화 · ${Math.ceil(run.slow.remainS)}초</div>`;
+  } else if (run.boosts.length) {
+    const list = [...run.boosts].sort((a, b) => b.remainS - a.remainS);
+    const pct = Math.round(BO.boostBonusPerStack * 100);
+    html = list.slice(0, MAX_BOOST_LINES)
+      .map(b => `<div class="boost">🚀 부스터 +${pct}% · ${Math.ceil(b.remainS)}초</div>`).join('');
+    if (list.length > MAX_BOOST_LINES) html += `<div class="boost more">+${list.length - MAX_BOOST_LINES}</div>`;
+    if (list.length > 1) html += `<div class="total">최고 속도 ${fmtMul(boostMul(list.length))}</div>`;
+  }
+  const el = $('effectBadge');
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
 
 let toastTimer;

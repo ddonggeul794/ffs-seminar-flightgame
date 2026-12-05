@@ -149,10 +149,10 @@
     "resendMs": 500
   },
   "booster": {
-    "_설명": "부스터/역부스터 (명세 5.10). 정답 = 부스터 1단계 추가(최대 boostMaxStacks), 지속 시간은 boostDurationS로 다시 채움 → 최고 속도 × (1 + boostBonusPerStack × 단계). 시간 안에 또 맞히면 효과가 쌓임. 오답 = 부스터가 사라지고 slowDurationS초 동안 최고 속도 × slowSpeedMul + 조종 반응 × slowControlMul. 시간은 비행 중(퀴즈 아닐 때)만 줄어듦",
+    "_설명": "부스터/역부스터 (명세 5.10). 정답 = 부스터 하나 추가, 하나마다 boostDurationS초 뒤 따로 끝남. 최고 속도 × (1 + boostBonusPerStack × 걸려 있는 부스터 수) → 끝나기 전에 또 맞히면 겹쳐짐. 최대 boostMaxStacks개 (넘으면 가장 먼저 끝날 것을 새것으로). 오답 = 부스터 모두 사라지고 slowDurationS초 동안 최고 속도 × slowSpeedMul + 조종 반응 × slowControlMul. 시간은 비행 중(퀴즈 아닐 때)만 줄어듦",
     "boostDurationS": 40,
     "boostBonusPerStack": 0.8,
-    "boostMaxStacks": 3,
+    "boostMaxStacks": 5,
     "slowDurationS": 10,
     "slowSpeedMul": 0.65,
     "slowControlMul": 0.45

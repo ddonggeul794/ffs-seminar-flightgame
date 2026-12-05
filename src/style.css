@@ -109,10 +109,13 @@ kbd { background: #eee; border: 1px solid #ccc; border-bottom-width: 2px; border
 #quizFoot.bad { color: #ff8d84; }
 #countdown { position: fixed; top: 38%; width: 100%; text-align: center; color: #fff; font-size: 120px; font-weight: bold;
              text-shadow: 0 4px 16px rgba(0,0,0,.6); pointer-events: none; font-family: Consolas, monospace; }
-#effectBadge { position: fixed; top: 96px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 18px; font-weight: bold;
-               padding: 4px 14px; border-radius: 16px; pointer-events: none; display: none; }
-#effectBadge.boost { display: block; background: rgba(31,157,85,.85); }
-#effectBadge.slow { display: block; background: rgba(192,57,43,.85); }
+#effectBadge { position: fixed; top: 52px; right: 12px; display: flex; flex-direction: column;
+               align-items: flex-end; gap: 3px; pointer-events: none; color: #fff; font-weight: bold; }
+#effectBadge > div { font-size: 17px; padding: 3px 14px; border-radius: 14px; white-space: nowrap; }
+#effectBadge .boost { background: rgba(31,157,85,.85); }
+#effectBadge .boost.more { font-size: 14px; padding: 1px 10px; }
+#effectBadge .slow { background: rgba(192,57,43,.85); }
+#effectBadge .total { font-size: 14px; background: rgba(0,0,0,.45); color: #ffe066; }
 #setup, #result { z-index: 10; }   /* 퀴즈 중 메뉴를 열어도 메뉴가 위로 */
 .tabs button:disabled { opacity: .4; cursor: not-allowed; }
 /* 답한 직후 0.5초 "부스터!" 효과 */
